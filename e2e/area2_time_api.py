@@ -15,7 +15,8 @@ from e2e.area1 import SEOUL, Check, _api, _at, _detail, _patch, _rows, _test_uni
 from e2e.area2 import _ONCE, TAGS, _candidates, _card, _drop_polls, _grant, _guard, _home, _insert, _ledger, _person, _poll
 from e2e.tools import Blocked
 
-STALE_DAYS = 15  # match_candidates: last_active_at > now() − 15 days (20260928050000:94)
+STALE_DAYS = 30  # match_candidates: last_active_at > now() − 30 days (20261201123001, 12-01 · 종전 15일)
+LADDER_STALE_DAYS = 15  # region_active_counts: 14일 안 접속만 센다(20260928050000:222 — 12-01 에도 그대로)
 DECIDED_REST_DAYS = 90  # 결정 · 수락 응답 뒤 쉬는 날(:113 · :126)
 EXPIRED_REST_DAYS = 14  # 무응답 만료 뒤 쉬는 날(:114-115)
 ACCEPTANCE_DAYS = 7  # cards/router.py ACCEPTANCE_TTL_DAYS
@@ -194,7 +195,7 @@ def card_10(run):
     before = _active_counts(run, region).get('female', 0)
     check.that(before - base == 4, f'준비가 틀림: 여자 4명을 만들었는데 {region} 여자 수가 {before - base}명 늘었다(13일 미접속은 세어야 한다)')
     _prepared(_api(run, 'PATCH', '/cards/matching-paused', paused['token'], {'paused': True}), '일시중지')
-    _move(run, f"profiles?id=eq.{quiet['id']}", {'last_active_at': _ago(days=STALE_DAYS)}, quiet['id'])
+    _move(run, f"profiles?id=eq.{quiet['id']}", {'last_active_at': _ago(days=LADDER_STALE_DAYS)}, quiet['id'])
     dropped = before - _active_counts(run, region).get('female', 0)
     check.that(dropped == 2, f'줄어든 수 {dropped}(기대 2 — 일시중지 1 + 15일 미접속 1)')
     _guard(run, fresh['id'])
@@ -204,14 +205,14 @@ def card_10(run):
 
 
 def card_32(run):
-    """후보 하드 필터 `last_active_at > now() − 15 days`(:94). 15일 1분 전은 빠지고 14일 23시간 전은 남는다."""
+    """후보 하드 필터 `last_active_at > now() − 30 days`(20261201123001). 30일 1분 전은 빠지고 29일 23시간 전은 남는다."""
     check = Check()
     me = _person(run, 'male')
     stale = _person(run, 'female', last_active_at=_ago(days=STALE_DAYS, minutes=1))
-    fresh = _person(run, 'female', last_active_at=_ago(days=14, hours=23))
+    fresh = _person(run, 'female', last_active_at=_ago(days=STALE_DAYS - 1, hours=23))
     got = _candidates(run, me)
-    check.that(stale['id'] not in got, '15일 1분 안 들어온 V1 이 후보다')
-    check.that(fresh['id'] in got, '14일 23시간 전에 들어온 V2 가 후보에서 빠짐')
+    check.that(stale['id'] not in got, '30일 1분 안 들어온 V1 이 후보다')
+    check.that(fresh['id'] in got, '29일 23시간 전에 들어온 V2 가 후보에서 빠짐')
     return check.result()
 
 
@@ -284,7 +285,7 @@ def card_54(run):
 
 
 def card_68(run):
-    """활동성 계수(scoring.py:57-66): 마지막 접속 0~3일 ×1.0 · 4~7일 ×0.7 · 8~14일 ×0.4 — "일" 은 경과 시간의 정수 일수(timedelta.days)다.
+    """활동성 계수(scoring.py:57-66): 마지막 접속 0~3일 ×1.0 · 4~7일 ×0.7 · 8일 이상 ×0.4(30일 이상은 후보에서 빠진다, 12-01) — "일" 은 경과 시간의 정수 일수(timedelta.days)다.
     만점 복제 셋(C0 와 같은 값)의 점수가 곧 계수다. 3일 23시간은 3일이라 1.0."""
     check = Check()
     owner = _person(run, 'male', **OWNER)

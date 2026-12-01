@@ -10,7 +10,7 @@ select plan(15);
 
 -- 준비 (postgres) -------------------------------------------------------------
 -- 사용자 A = ...aa(남), 사용자 B = ...bb(여), 테스트 대학 = ...01
--- 하드 필터에 걸려야 하는 사람들: C = ...cc(A 와 같은 성별), D = ...dd(다른 지역그룹), E = ...ee(16일 미접속)
+-- 하드 필터에 걸려야 하는 사람들: C = ...cc(A 와 같은 성별), D = ...dd(다른 지역그룹), E = ...ee(31일 미접속)
 -- on_auth_user_created 트리거가 auth.users insert 직후 도메인으로 대학을 찾으므로 도메인 행이 먼저다.
 insert into public.universities (id, name, region_group)
 values ('00000000-0000-0000-0000-000000000001', '테스트대학교', 'seoul');
@@ -81,7 +81,7 @@ update public.profiles set
   interest_tags = array['카페가기','등산','전시회'],
   my_traits = array['다정한','활발한','차분한'],
   ideal_traits = array['유머러스한','성실한','솔직한'],
-  height_cm = 165, birth_year = 2003, mbti = 'ISFJ', last_active_at = now() - interval '16 days'
+  height_cm = 165, birth_year = 2003, mbti = 'ISFJ', last_active_at = now() - interval '31 days'
 where id = '00000000-0000-0000-0000-0000000000ee';
 
 insert into public.profile_vectors (profile_id, self_survey, shyness_score, self_embedding, want_embedding)
@@ -178,7 +178,7 @@ select is(
 select is(
   (select count(*) from jsonb_array_elements(public.match_candidates('00000000-0000-0000-0000-0000000000aa')) e
     where e ->> 'candidate_id' = '00000000-0000-0000-0000-0000000000ee'),
-  0::bigint, '15일을 넘게 접속하지 않은 사람은 후보가 아니다'
+  0::bigint, '30일을 넘게 접속하지 않은 사람은 후보가 아니다(2026-12-01, 종전 15일)'
 );
 
 select * from finish();

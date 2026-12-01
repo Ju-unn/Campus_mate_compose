@@ -114,7 +114,7 @@ def activity_coefficient(last_active_at: datetime | str) -> float:
         return 1.0
     if days <= 7:
         return 0.7
-    return 0.4  # 15일 이상은 SQL 하드 필터에서 이미 빠졌다
+    return 0.4  # 30일 이상은 SQL 하드 필터에서 빠진다(12-01, 종전 15일)
 
 
 def profile_age(profile: dict) -> int | None:
