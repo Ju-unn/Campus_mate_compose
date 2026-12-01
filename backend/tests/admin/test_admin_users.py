@@ -273,8 +273,9 @@ def test_school_search_text_never_reaches_the_logs_or_the_action_log(client, wor
 
 # 합계(성별 · 들어온 경로) ------------------------------------------------------------
 
-def test_totals_count_gender_and_channel_without_admins_across_every_status(client, world):
-    # 목록과 같은 기준: 관리자만 빼고 상태(가입 중 · 정지 · 탈퇴)는 가리지 않는다. 고르기 전(null)은 none.
+def test_totals_count_withdrawn_apart_from_gender_but_keep_them_in_channel(client, world):
+    # 관리자는 빼고, 탈퇴한 사람은 성별 칸에서 빼 따로 센다(사용자 요청 2026-12-01). 가입 중 · 정지는 성별 칸에 남는다.
+    # 들어온 경로는 탈퇴도 센다 — 남 + 여 + 미입력 + 탈퇴 = 경로 합계. 고르기 전(null)은 none.
     world.user_profiles[U1] = user_profile(U1, "닉네임A", acquisition_channel="everytime")
     world.user_profiles[U2] = user_profile(U2, "닉네임B", status="suspended", gender="female")
     world.user_profiles["u3"] = user_profile("u3", None, status="pending", gender=None, acquisition_channel="other",
@@ -286,14 +287,19 @@ def test_totals_count_gender_and_channel_without_admins_across_every_status(clie
 
     assert response.status_code == 200
     assert response.json() == {
-        "gender": {"male": 1, "female": 2, "none": 1},
+        "gender": {"male": 1, "female": 1, "none": 1},
+        "withdrawn": 1,
         "acquisition_channel": {"everytime": 1, "instagram": 0, "friend": 1, "community": 0, "other": 1, "none": 1},
     }
     counts = world.calls("GET", "/rest/v1/profiles")
-    assert len(counts) == 9  # 칸 값마다 한 번(null 포함) — 줄을 내려받아 세지 않는다(PostgREST 1000줄 상한)
+    assert len(counts) == 10  # 칸 값마다 한 번(null 포함) + 탈퇴 한 번 — 줄을 내려받아 세지 않는다(PostgREST 1000줄 상한)
     for request in counts:
         assert request.headers["prefer"] == "count=exact" and request.url.params["limit"] == "1"
         assert request.url.params["id"] == f"not.in.({ADMIN})"
+    statuses = sorted((("gender" in r.url.params, "acquisition_channel" in r.url.params, r.url.params.get("status"))
+                       for r in counts), key=str)
+    assert statuses == sorted([(True, False, "neq.withdrawn")] * 3 + [(False, False, "eq.withdrawn")]
+                              + [(False, True, None)] * 6, key=str)
     # 개수만 — 닉네임 · 프로필 id · 메모는 싣지 않는다
     for secret in ("닉네임A", "탈퇴자", "메모", U1, "u3"):
         assert secret not in response.text
@@ -323,8 +329,26 @@ def test_totals_leave_out_people_at_a_test_school(client, world):
     assert response.status_code == 200
     assert response.json() == {
         "gender": {"male": 1, "female": 0, "none": 1},
+        "withdrawn": 0,
         "acquisition_channel": {"everytime": 1, "instagram": 0, "friend": 0, "community": 0, "other": 0, "none": 1},
     }
+
+
+def test_totals_leave_admins_and_test_schools_out_of_withdrawn_too(client, world):
+    # 탈퇴 수도 같은 기준 — 시험 학교에서 탈퇴한 사람 · 관리자는 세지 않는다. 학교 인증 전에 탈퇴한 사람은 센다.
+    _school_world(world)
+    world.user_profiles["u5"] = user_profile("u5", "탈퇴A", university_id=REAL_UNI, status="withdrawn")
+    world.user_profiles["u6"] = user_profile("u6", "탈퇴B", university_id=E2E_UNI, status="withdrawn")
+    world.user_profiles["u7"] = user_profile("u7", None, university=None, university_id=None, status="withdrawn", gender=None)
+    world.user_profiles[ADMIN]["status"] = "withdrawn"
+
+    response = client.get("/admin/users/totals", headers=ADMIN_HEADERS)
+
+    assert response.json()["withdrawn"] == 2
+    assert response.json()["gender"] == {"male": 1, "female": 0, "none": 1}
+    [withdrawn] = [r for r in world.calls("GET", "/rest/v1/profiles") if r.url.params.get("status") == "eq.withdrawn"]
+    assert withdrawn.url.params["id"] == f"not.in.({ADMIN})"
+    assert withdrawn.url.params["or"] == f"(university_id.is.null,university_id.not.in.({E2E_UNI},{E2E_UNI_2}))"
 
 
 def test_totals_keep_a_signing_up_person_without_a_school(client, world):
@@ -344,7 +368,7 @@ def test_totals_send_the_school_filter_and_the_admin_filter_on_every_count(clien
     client.get("/admin/users/totals", headers=ADMIN_HEADERS)
 
     counts = world.calls("GET", "/rest/v1/profiles")
-    assert len(counts) == 9
+    assert len(counts) == 10
     for request in counts:
         assert request.url.params["id"] == f"not.in.({ADMIN})"
         assert request.url.params["or"] == f"(university_id.is.null,university_id.not.in.({E2E_UNI},{E2E_UNI_2}))"
