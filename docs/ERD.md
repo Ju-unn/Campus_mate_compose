@@ -863,7 +863,7 @@ enum 값은 만든 뒤 지울 수 없다(추가·이름 변경만 된다). 그�
 | `heart_reason` | `purchase` `referral` `promo` `free_task` `poll_vote` `extra_card` `avatar_regen` `refund` `admin_adjust` `first_purchase_bonus` | 환불 회수와 운영 보정 포함. 앞의 9값은 2026-09-20 적용(`20260920043832`). **`first_purchase_bonus` 는 2026-10-13 운영 적용**(`20261013010000` — enum 값은 같은 트랜잭션에서 못 써 쓰는 마이그레이션과 파일을 나눴다). 인앱결제 지급은 `purchase`, 환불 회수는 `refund` 를 쓴다(§6) |
 | `heart_task` | `everytime_post` `kakao_share` | DESIGN §8.10 — 2026-09-28 적용 — **2026-11-15 개정: `everytime_post` 는 새 제출을 받지 않는다**(서버가 422, 앱 · 목록에서 뺐다. 값은 이미 낸 제출 · 한도 함수 · 관리자 검수를 위해 남긴다 — DESIGN §8.10 · `backend/DEPLOY.md` §4-31) |
 | `submission_status` | `submitted` `approved` `rejected` | DESIGN §8.10 — 2026-09-28 적용 |
-| `heart_task_reject_reason` | `date_missing` `not_verified` `reused` | 2026-09-28 적용(무료 하트 D3) — 화면: 날짜가 안 보여요 / 게시글·공유가 확인되지 않아요 / 이미 쓴 캡처예요 |
+| `heart_task_reject_reason` | `date_missing` `not_verified` `reused` `open_chat_karrot` | 2026-09-28 적용(무료 하트 D3) — 화면: 날짜가 안 보여요 / 게시글·공유가 확인되지 않아요 / 이미 쓴 캡처예요. **`open_chat_karrot` "오픈채팅 및 당근 공유 금지" 는 2026-12-01 사용자 결정(`20261201121339`, 로컬만 · 운영 미적용)** — 관리자 웹 · 서버 푸시만 글자를 안다, 앱은 다음 업데이트(`backend/DEPLOY.md` "인증샷 반려 사유 오픈채팅 · 당근") |
 | `content_status` | `visible` `blinded` | 설계 §2.8 — 2026-09-27 적용(`polls`) · `friend_reviews` 도 씀 · `poll_comments` 도 쓴다(2026-11-10, 2026-11-11 운영 적용) |
 | `poll_choice` | `a` `b` | DESIGN §8.11 — 2026-09-27 적용 |
 | `inquiry_reason` | `account` `payment` `matching` `safety` `bug` `other` | 문의하기 — 2026-11-10 결정(`20261110200000`), **2026-11-11 운영 적용.** 화면: 계정 · 인증 / 결제 · 하트 / 매칭 · 카드 / 신고 · 안전 / 앱 오류 / 기타 |
