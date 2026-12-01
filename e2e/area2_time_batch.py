@@ -370,8 +370,8 @@ def card_09(run):
 
 
 def _stale_at():
-    """마지막 접속 14일 1분 전 — 14일 안(`last_active_at > now() - 14일`)이 아니다."""
-    return (area2._now() - timedelta(days=14, minutes=1)).isoformat()
+    """마지막 접속 30일 1분 전 — 30일 안(`last_active_at > now() - 30일`, 12-01 · 종전 14일)이 아니다."""
+    return (area2._now() - timedelta(days=30, minutes=1)).isoformat()
 
 
 def card_11(run):
@@ -391,7 +391,7 @@ def card_11(run):
     with _cohort_school(run, region) as closed:
         man('active 아님(정지)', lambda p: area2._set_status(run, p, 'suspended'))
         man('일시중지', lambda p: _write(run, p, {'matching_paused': True}))
-        man('14일 지남(마지막 접속 14일 1분 전)', lambda p: _write(run, p, {'last_active_at': _stale_at()}))
+        man('30일 지남(마지막 접속 30일 1분 전)', lambda p: _write(run, p, {'last_active_at': _stale_at()}))
         man('벡터 없음(want_embedding null)', drop_vector)
         man('자동 가림', lambda p: _write(run, p, {'auto_hidden_at': area2._now().isoformat()}))
         man('학교 안 열림', lambda p: _write(run, p, {'university_id': closed}))
@@ -406,18 +406,18 @@ def card_11(run):
 
 
 def card_12(run):
-    """14일 경계: 13일 23시간 전에 접속한 사람은 카드를 받는다(1시간 여유 — 접속 시각을 배치 직전에 쓴다)."""
+    """30일 경계(12-01 · 종전 14일): 29일 23시간 전에 접속한 사람은 카드를 받는다(1시간 여유 — 접속 시각을 배치 직전에 쓴다)."""
     region, today, check = _prepare(run), batch_gate.now_seoul(), Check()
     a, b = _person(run, 'male'), _person(run, 'female')
     control = _control_man(run)
     _must_see(run, a, b, 'A 에게 줄 후보 B 가 없다')
-    _write(run, a, {'last_active_at': (area2._now() - timedelta(days=13, hours=23)).isoformat()})
+    _write(run, a, {'last_active_at': (area2._now() - timedelta(days=29, hours=23)).isoformat()})
     _issue(run, region, list(EVERY_DAY), control=[control], subjects=[a])
     _still_today(today)
     if (stop := _missing(check, run, a)):
         return stop
     got = len(_cards(run, a))
-    check.that(got == 1, f'A 카드가 {got}장(기대 1 — 13일 23시간 전 접속은 14일 안이다)')
+    check.that(got == 1, f'A 카드가 {got}장(기대 1 — 29일 23시간 전 접속은 30일 안이다)')
     return check.result()
 
 
