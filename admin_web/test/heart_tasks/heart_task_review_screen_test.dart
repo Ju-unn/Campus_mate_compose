@@ -252,22 +252,23 @@ void main() {
   });
 
   group('반려 펼침(Rrwiu)', () {
-    testWidgets('반려를 누르면 카드 안 16 아래에 사유 3개(280×132, 44씩)가 펼쳐지고 단축키 줄이 아래로 내려간다', (tester) async {
+    // pen 은 사유 3개(132)다 — 4번째 "오픈채팅 및 당근 공유 금지"는 2026-12-01 사용자 결정으로 같은 44 줄을 하나 더 붙였다.
+    testWidgets('반려를 누르면 카드 안 16 아래에 사유 4개(280×176, 44씩)가 펼쳐지고 단축키 줄이 아래로 내려간다', (tester) async {
       await openA3(tester);
       await tester.tap(find.byKey(const ValueKey('reject-select')));
       await tester.pumpAndSettle();
 
       final card = rectOf(tester, find.byKey(const ValueKey('submit-info')));
       final menu = rectOf(tester, find.byKey(const ValueKey('reject-menu')));
-      expect(menu, Rect.fromLTWH(card.left + 24, card.top + 332, 280, 132));
-      const reasons = ['날짜가 안 보여요', '게시글·공유가 확인되지 않아요', '이미 쓴 캡처예요'];
+      expect(menu, Rect.fromLTWH(card.left + 24, card.top + 332, 280, 176));
+      const reasons = ['날짜가 안 보여요', '게시글·공유가 확인되지 않아요', '이미 쓴 캡처예요', '오픈채팅 및 당근 공유 금지'];
       for (final (i, reason) in reasons.indexed) {
         final option = rectOf(tester, find.byKey(ValueKey('reject-option-$i')));
         expect(option, Rect.fromLTWH(menu.left, menu.top + 44.0 * i, 280, 44), reason: reason);
         expect(rectOf(tester, find.text(reason)).left - option.left, 16, reason: reason);
       }
-      expect(rectOf(tester, inCard(find.text('단축키: 승인 A · 반려 R'))).top - card.top, 480);
-      expect(card.height, 520);
+      expect(rectOf(tester, inCard(find.text('단축키: 승인 A · 반려 R'))).top - card.top, 524);
+      expect(card.height, 564);
       final box = find.byKey(const ValueKey('reject-menu'));
       expect(shapeOf(tester, box).side, const BorderSide(color: AdminColors.outlineStrong));
       expect(materialOf(tester, box).color, AdminColors.surface);
@@ -436,6 +437,23 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(server.reviews, ['approve:e1', 'reject:k1:not_verified']);
+      await letToastGo(tester);
+    });
+
+    testWidgets('아래 화살표로 마지막(4번째) 사유 "오픈채팅 및 당근 공유 금지"까지 가서 Enter 로 고른다', (tester) async {
+      final server = await openA3(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+      }
+      expect(Focus.of(tester.element(find.text('오픈채팅 및 당근 공유 금지'))).hasFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(server.reviews, ['reject:e1:open_chat_karrot']);
       await letToastGo(tester);
     });
 
