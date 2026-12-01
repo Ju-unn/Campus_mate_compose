@@ -181,7 +181,7 @@ class _UserListScreenState extends ConsumerState<UserListScreen> {
 }
 
 /// 화면 위 합계 한 줄(pen 에 없음 — 칩 줄 오른쪽이라 pen 의 다른 자리는 그대로): 12 web-muted, 남 · 여 숫자만 홈 가입 추이 색.
-/// 찾기와 상관없는 전체 기준(관리자 제외)이고, 못 받으면 이 줄에만 알린다.
+/// 찾기와 상관없는 전체 기준(관리자 제외)이고, 못 받으면 이 줄에만 알린다. 탈퇴 수가 없는 옛 서버면 "탈퇴 N명" 만 뺀다.
 class _TotalsLine extends ConsumerWidget {
   const _TotalsLine();
 
@@ -196,7 +196,12 @@ class _TotalsLine extends ConsumerWidget {
             TextSpan(text: '남 ${totals.gender['male'] ?? 0}명', style: const TextStyle(color: AdminColors.chartMale)),
             const TextSpan(text: ' · '),
             TextSpan(text: '여 ${totals.gender['female'] ?? 0}명', style: const TextStyle(color: AdminColors.chartFemale)),
-            TextSpan(text: ' (성별 미입력 ${totals.gender['none'] ?? 0}명) / 들어온 경로: ${totals.channelLine} (테스트대학 제외)'),
+            TextSpan(
+              text:
+                  ' · 미입력 ${totals.gender['none'] ?? 0}명'
+                  '${totals.withdrawn == null ? '' : ' · 탈퇴 ${totals.withdrawn}명'}'
+                  ' / 들어온 경로: ${totals.channelLine} (테스트대학 제외)',
+            ),
           ],
         ),
         key: key,
