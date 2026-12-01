@@ -4,7 +4,7 @@ from uuid import UUID
 from app.core.http import raise_for_status
 from app.core.postgrest import PostgrestRepository
 
-# 카드 자격(14일) · 후보(15일)는 일 단위라 한 시간 정밀도면 충분하다.
+# 카드 자격 · 후보(둘 다 30일, 12-01)는 일 단위라 한 시간 정밀도면 충분하다.
 _TOUCH_INTERVAL = timedelta(hours=1)
 # 홈 배너는 몇 장만 돈다 — 운영 실수로 줄이 많이 쌓여도 홈 응답이 커지지 않게 자른다.
 _BANNER_LIMIT = 10
