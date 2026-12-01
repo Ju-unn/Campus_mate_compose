@@ -135,7 +135,7 @@ CHECKED = {'daily_cards', 'card_decisions', 'region_group_settings', 'universiti
            'heart_task_submissions'}
 RULES = dict(
     batch_runs=True, same_day_guard=True, live_blocks=True, save_ladder=True, ignore_weekday=False, bottleneck='min',
-    pick='first', expiry='next', stale_days=14, hidden_gets_card=False, closed_gets_card=False, paused_gets_card=False,
+    pick='first', expiry='next', stale_days=30, hidden_gets_card=False, closed_gets_card=False, paused_gets_card=False,
     suspended_gets_card=False, novec_gets_card=False, closed_candidate=False, closed_counts=False, closed_owner_sees=False,
     hidden_candidate=False, hidden_today=False, hidden_accept=False, today_expired=False, cleanup_days=60,
     cleanup_unreviewed=False, cleanup_runs=True, expired_blocks=False, issues=True, starve=frozenset())
@@ -252,7 +252,7 @@ class World(Store):
         return round((0.25 + 0.10 * tags + 0.45 * text + 0.05 + 0.15) * smoking * religion, 4)
 
     def candidates(self, me_id):
-        """match_candidates SQL(20260928050000) — 반대 성별 · 같은 지역 · 열린 학교 · active · 15일 · 벡터 · 일시중지 · 카드 · 가림."""
+        """match_candidates SQL(20261201123001) — 반대 성별 · 같은 지역 · 열린 학교 · active · 30일 · 벡터 · 일시중지 · 카드 · 가림."""
         me, now, out = self.profile(me_id), area2._now(), []
         if not (self.open(me['university_id']) or self.rules['closed_owner_sees']) \
                 or not (self.has_vectors(me_id) or self.rules['novec_gets_card']):
@@ -262,7 +262,7 @@ class World(Store):
                 continue
             if (not self.open(c['university_id']) and not self.rules['closed_candidate']) or c['matching_paused']:
                 continue
-            if self.when(c['last_active_at']) <= now - timedelta(days=15) or not self.has_vectors(c['id']):
+            if self.when(c['last_active_at']) <= now - timedelta(days=30) or not self.has_vectors(c['id']):
                 continue
             if c['auto_hidden_at'] and not self.rules['hidden_candidate']:
                 continue
@@ -659,7 +659,7 @@ class Card09Test(Base):
 
 class Card11Test(Base):
     # 어긋난 서버 하나 → 메모에 그 조건 이름이 나와야 한다. 닫힌 학교는 후보 SQL 도 같이 뚫려야 카드가 나간다(서버는 두 겹으로 막는다).
-    LEAKS = [({'suspended_gets_card': True}, 'active'), ({'paused_gets_card': True}, '일시중지'), ({'stale_days': 15}, '14일'),
+    LEAKS = [({'suspended_gets_card': True}, 'active'), ({'paused_gets_card': True}, '일시중지'), ({'stale_days': 31}, '30일'),
              ({'novec_gets_card': True}, '벡터'), ({'hidden_gets_card': True}, '자동 가림'),
              ({'closed_gets_card': True, 'closed_owner_sees': True}, '학교')]
 
@@ -684,10 +684,10 @@ class Card11Test(Base):
                 self.assertEqual(result, 'fail', note)
                 self.assertIn(word, note)
 
-    def test_stale_account_is_exactly_fourteen_days_and_a_minute(self):
+    def test_stale_account_is_exactly_thirty_days_and_a_minute(self):
         self.passes('E-CARD-11')
         stale = [s['body']['last_active_at'] for s in self.world.sent if s['method'] == 'PATCH' and 'last_active_at' in (s['body'] or {})]
-        self.assertEqual(stale, [(area2._now() - timedelta(days=14, minutes=1)).isoformat()])
+        self.assertEqual(stale, [(area2._now() - timedelta(days=30, minutes=1)).isoformat()])
 
     def test_the_vector_condition_empties_one_of_the_three_vectors(self):
         self.passes('E-CARD-11')
@@ -714,14 +714,14 @@ class Card11Test(Base):
 # ── E-CARD-12 ──────────────────────────────────────────────────────────────────────────────────────
 
 class Card12Test(Base):
-    def test_someone_last_seen_thirteen_days_and_twenty_three_hours_ago_still_gets_a_card(self):
+    def test_someone_last_seen_twenty_nine_days_and_twenty_three_hours_ago_still_gets_a_card(self):
         self.passes('E-CARD-12')
         self.assertEqual(len(self.cards_of('id-1')), 1)
         stale = [s['body']['last_active_at'] for s in self.world.sent if s['method'] == 'PATCH' and 'last_active_at' in (s['body'] or {})]
-        self.assertEqual(stale, [(area2._now() - timedelta(days=13, hours=23)).isoformat()])
+        self.assertEqual(stale, [(area2._now() - timedelta(days=29, hours=23)).isoformat()])
 
     def test_a_card_that_never_shows_up_while_the_control_got_one_is_a_fail(self):
-        self.world.rules['stale_days'] = 13  # 13일 경계가 틀린 서버 — 대조군(방금 접속한 사람)은 카드를 받는다
+        self.world.rules['stale_days'] = 29  # 29일 경계가 틀린 서버 — 대조군(방금 접속한 사람)은 카드를 받는다
         self.fails('E-CARD-12', '대조군은 카드를 받았는데 대상은 못 받음', '배치가 돈 것이 확인된 뒤')
 
     def test_no_batch_means_blocked(self):

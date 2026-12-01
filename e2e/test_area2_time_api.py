@@ -1,6 +1,6 @@
 """영역 2 시간 API 가설(묶음 area2-time-api) 시험 — 운영 없이 가짜 서버로 돈다. 저장소 루트에서 `python -m unittest e2e.test_area2_time_api`.
 
-가짜 서버([Server])는 시간이 걸린 서버 규칙(후보 15일 · 결정 90일 · 만료 14일 · 수락 7일 · 투표 하루/주 · 달 한도 ·
+가짜 서버([Server])는 시간이 걸린 서버 규칙(후보 30일 · 결정 90일 · 만료 14일 · 수락 7일 · 투표 하루/주 · 달 한도 ·
 접속 갱신 1시간)을 SQL · 라우터 그대로 흉내 낸다. 올바른 서버면 pass, 규칙 숫자 하나를 바꾼 서버(시험마다 [Server] 인자)면 fail 이어야 한다.
 시계는 [FROZEN](화요일 낮) 으로 얼려 시험이 오늘이 월요일인지에 흔들리지 않는다 — 월요일 분기는 따로 본다.
 PostgREST 처럼 모르는 열 · 표 이름은 400 으로 돌려준다([SCHEMA] 는 supabase/migrations 에서 대조한 열)."""
@@ -68,7 +68,7 @@ class Server(TableFake):
         super().__init__()
         self.clock = lambda: FROZEN.astimezone(UTC)
         self.options = []  # (메서드, 경로, call 에 더 넘긴 키워드 — retry=False 등)
-        self.rules = {'candidate_days': 15, 'active_days': 14, 'decided_days': 90, 'expired_days': 14, 'ar_days': 90,
+        self.rules = {'candidate_days': 30, 'active_days': 14, 'decided_days': 90, 'expired_days': 14, 'ar_days': 90,
                       'matches_block': True, 'ar_clause': True, 'count_paused': False, 'ttl_days': 7, 'ttl_check': True,
                       'expiry_check': True, 'coef': {3: 1.0, 7: 0.7}, 'touch_minutes': 60, 'weekly_cap': 15,
                       'day_window': 'seoul', 'week_window': 'seoul', 'month_window': 'seoul', 'poll_limit': 10,
@@ -509,14 +509,14 @@ class LadderCountTest(TimeBase):
 
 
 class CandidateWindowTest(TimeBase):
-    def test_32_15_days_1_minute_is_out_and_14_days_23_hours_is_in(self):
+    def test_32_30_days_1_minute_is_out_and_29_days_23_hours_is_in(self):
         self.passes('E-CARD-32')
 
-    def test_32_fails_when_the_window_is_14_days(self):
-        self.fails('E-CARD-32', candidate_days=14)
+    def test_32_fails_when_the_window_is_29_days(self):
+        self.fails('E-CARD-32', candidate_days=29)
 
-    def test_32_fails_when_the_window_is_16_days(self):
-        self.fails('E-CARD-32', candidate_days=16)
+    def test_32_fails_when_the_window_is_31_days(self):
+        self.fails('E-CARD-32', candidate_days=31)
 
     def test_32_moves_last_active_at_of_the_two_candidates_only(self):
         fake = self.server()
@@ -524,7 +524,7 @@ class CandidateWindowTest(TimeBase):
         moved = [(s['query']['id'], s['body']['last_active_at']) for s in fake.by('PATCH', '/rest/v1/profiles') if 'last_active_at' in s['body']]
         self.assertEqual([m[0] for m in moved], ['eq.id-2', 'eq.id-3'])  # id-1 은 오너 A — 시계를 안 옮긴다
         gaps = [FROZEN - at(m[1]) for m in moved]
-        self.assertEqual(gaps, [timedelta(days=15, minutes=1), timedelta(days=14, hours=23)])
+        self.assertEqual(gaps, [timedelta(days=30, minutes=1), timedelta(days=29, hours=23)])
 
     def test_32_is_blocked_when_candidates_cannot_be_read(self):
         fake = self.server()
