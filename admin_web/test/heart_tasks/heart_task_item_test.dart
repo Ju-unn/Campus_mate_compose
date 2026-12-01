@@ -142,11 +142,13 @@ void main() {
     expect(HeartTaskKind.values.map((k) => k.infoLabel), ['에브리타임 홍보', '단톡방 공유']);
   });
 
-  test('반려 사유 3개는 서버 값과 앱(heart_task.dart)의 글자 그대로', () {
+  test('반려 사유 4개는 서버 값과 서버 푸시 문구(heart_task_notice.py)의 글자 그대로', () {
     expect(HeartTaskRejectReason.values.map((r) => (r.code, r.label)), [
       ('date_missing', '날짜가 안 보여요'),
       ('not_verified', '게시글·공유가 확인되지 않아요'),
       ('reused', '이미 쓴 캡처예요'),
+      // 2026-12-01 사용자 결정 — 글자는 사용자가 고른 그대로
+      ('open_chat_karrot', '오픈채팅 및 당근 공유 금지'),
     ]);
   });
 

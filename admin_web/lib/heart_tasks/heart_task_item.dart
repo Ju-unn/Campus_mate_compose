@@ -20,11 +20,13 @@ enum HeartTaskKind {
   }
 }
 
-/// 반려 사유 3개(enum public.heart_task_reject_reason). 글자는 앱 frontend/lib/billing/task/model/data/heart_task.dart 와 같다.
+/// 반려 사유 4개(enum public.heart_task_reject_reason). 글자는 서버 푸시 문구 backend/app/admin/heart_task_notice.py REASON_TEXT 와 같다.
+/// [openChatKarrot] 은 2026-12-01 사용자 결정 — 앱은 다음 업데이트에서 글자를 받는다(그 전 앱은 사유 줄 없이 "반려"만 보인다).
 enum HeartTaskRejectReason {
   dateMissing('date_missing', '날짜가 안 보여요'),
   notVerified('not_verified', '게시글·공유가 확인되지 않아요'),
-  reused('reused', '이미 쓴 캡처예요');
+  reused('reused', '이미 쓴 캡처예요'),
+  openChatKarrot('open_chat_karrot', '오픈채팅 및 당근 공유 금지');
 
   const HeartTaskRejectReason(this.code, this.label);
 
