@@ -135,7 +135,8 @@ void main() {
   });
 
   group('성별 · 들어온 경로', () {
-    const totalsLine = '남 12명 · 여 9명 (성별 미입력 3명) / 들어온 경로: 에브리타임 5명 · 인스타그램 4명 · 친구 소개 3명 · 커뮤니티 1명 · 기타 2명 · 미응답 9명 (테스트대학 제외)';
+    const channelLine = '들어온 경로: 에브리타임 5명 · 인스타그램 4명 · 친구 소개 3명 · 커뮤니티 1명 · 기타 2명 · 미응답 9명 (테스트대학 제외)';
+    const totalsLine = '남 12명 · 여 9명 · 미입력 3명 · 탈퇴 4명 / $channelLine';
     Finder totals() => find.byKey(const ValueKey('user-totals'));
 
     Color? spanColor(WidgetTester tester, String text) {
@@ -145,6 +146,15 @@ void main() {
         return found == null;
       });
       return found;
+    }
+
+    List<String> coloredSpans(WidgetTester tester) {
+      final colored = <String>[];
+      tester.widget<Text>(totals()).textSpan!.visitChildren((span) {
+        if (span is TextSpan && span.style?.color != null) colored.add(span.text ?? '');
+        return true;
+      });
+      return colored;
     }
 
     testWidgets('줄마다 성별(남 chart-male · 여 chart-female · 미입력 "—") · 들어온 경로(앱 20d 칩 글자, 안 고르면 "미응답")', (tester) async {
@@ -187,7 +197,17 @@ void main() {
       expect((styleOf(tester, totals()).fontSize, styleOf(tester, totals()).color), (12, AdminColors.muted));
       expect(spanColor(tester, '남 12명'), AdminColors.chartMale);
       expect(spanColor(tester, '여 9명'), AdminColors.chartFemale);
+      expect(coloredSpans(tester), ['남 12명', '여 9명']); // 미입력 · 탈퇴 · 경로는 색 없음
       expect(server.requests.where((r) => r.url.path == '/admin/users/totals').single.url.query, isEmpty);
+    });
+
+    testWidgets('탈퇴 수가 없는 옛 서버면 탈퇴 칸만 빼고 보인다(옛 서버 성별 칸에는 탈퇴가 섞여 있어 0 으로 적지 않는다)', (tester) async {
+      final server = FakeUserServer(users: [userRow('8f3a1b2c-0000-4000-8000-000000000c21')])
+        ..totals = userTotalsJson(withdrawn: null);
+      await openList(tester, server: server);
+
+      expect(find.text('남 12명 · 여 9명 · 미입력 3명 / $channelLine'), findsOneWidget);
+      expect(find.text('닉네임A'), findsOneWidget);
     });
 
     testWidgets('찾기를 해도 합계는 다시 세지 않는다(찾기와 상관없이 전체 기준)', (tester) async {
