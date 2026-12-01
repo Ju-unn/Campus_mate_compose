@@ -94,7 +94,7 @@ void main() {
       expect((users.items.single.gender, users.items.single.acquisitionChannel), (null, null));
     });
 
-    test('userTotals: GET /admin/users/totals → 성별 · 들어온 경로 인원(쿼리 없음)', () async {
+    test('userTotals: GET /admin/users/totals → 성별 · 탈퇴 · 들어온 경로 인원(쿼리 없음)', () async {
       final api = apiWith((_) => json(200, userTotalsJson()));
 
       final totals = await api.userTotals();
@@ -103,13 +103,24 @@ void main() {
       expect(requests.single.url.path, '/admin/users/totals');
       expect(requests.single.url.query, isEmpty);
       expect(totals.gender, {'male': 12, 'female': 9, 'none': 3});
+      expect(totals.withdrawn, 4);
       expect(totals.channels, {'everytime': 5, 'instagram': 4, 'friend': 3, 'community': 1, 'other': 2, 'none': 9});
+    });
+
+    test('userTotals: 탈퇴 수가 없는 옛 서버 응답도 읽는다(탈퇴 수는 null)', () async {
+      final api = apiWith((_) => json(200, userTotalsJson(withdrawn: null)));
+
+      final totals = await api.userTotals();
+
+      expect(totals.withdrawn, isNull);
+      expect(totals.gender, {'male': 12, 'female': 9, 'none': 3});
     });
 
     test('userTotals: 모양이 틀리면(개수가 정수가 아님 · 칸 없음) 실패로 다룬다', () async {
       for (final body in [
         {'gender': {'male': '12'}, 'acquisition_channel': <String, Object?>{}},
         {'gender': <String, Object?>{}},
+        {'gender': <String, Object?>{}, 'withdrawn': '4', 'acquisition_channel': <String, Object?>{}},
       ]) {
         final api = apiWith((_) => json(200, body));
         await expectLater(api.userTotals(), throwsA(isA<AdminApiFailure>()), reason: '$body');
