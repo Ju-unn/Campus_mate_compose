@@ -44,6 +44,18 @@ def test_deploy_doc_names_the_apple_private_key_secret_and_says_to_register_it()
     assert "건너뛴다" in paragraph
 
 
+def test_deploy_doc_gives_the_card_reminder_job_no_retries():
+    """저녁 카드 광고는 "보냈다" 기록이 없다 — 하루 두 번 막기를 스케줄러 재시도 0 이 맡는다(app/cards/reminder.py)."""
+    text = (BACKEND / "DEPLOY.md").read_text(encoding="utf-8")
+
+    # 만들기 명령 코드 블록만 고른다. 없으면 StopIteration 으로 실패.
+    command = next(block for block in text.split("```") if "jobs create http campus-mate-card-reminder" in block)
+    assert '--schedule="0 18 * * *"' in command
+    assert '--time-zone="Asia/Seoul"' in command
+    assert "/batch/card-reminder" in command
+    assert "--max-retry-attempts=0" in command
+
+
 def test_deploy_doc_names_the_min_app_version_and_says_when_to_raise_it():
     text = (BACKEND / "DEPLOY.md").read_text(encoding="utf-8")
 

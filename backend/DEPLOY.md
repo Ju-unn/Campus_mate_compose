@@ -1020,6 +1020,8 @@ gcloud run services update campus-mate-backend --project=<PROJECT_ID> --region=a
 | 채팅 확인(신뢰 확인 게이트 · 알림 · 졸업생 정리) | `/batch/chat-gate` | 매시 정각 |
 | 환불 확인(구글 Voided Purchases) | `/batch/billing-voided` | 매시 30분 |
 
+다섯 번째(아직 만들기 전, 사용자 허락 뒤): 저녁 카드 광고 `campus-mate-card-reminder` → `/batch/card-reminder` 매일 18:00, 재시도 0 — 「저녁 6시 카드 광고 푸시」 절.
+
 **환불 정책 A (남은 하트만 회수)** — `refund_store_purchase` 는 `min(잔액, 구매분 + 보너스)` 만 거두고, 모자란 수는 `purchases.clawed_back_hearts` 와 `shortfall` 로 남긴다(`docs/ERD.md` §6). 관리자 웹 결제 화면에 **"환불이 잦은 계정"** 표가 더해졌다 — 서버 `GET /admin/billing/frequent-returns`(경로에 `refund` 를 쓰지 않는다, e2e 금지어), DB 함수 `admin_billing_returned_accounts`(`20261019220000`). 서버 코드는 PR #622 로 main 에 들어왔고 `00091-rnc`(PR #626 이후 리비전)에 포함된다(main 순서에서 본 추정 — 리비전별 목록은 전달받지 못했다). 정책 B(다른 보상 방식)는 출시 후로 미뤘다.
 
 **스토어 사실**: 국가는 대한민국만, 출시는 수동(관리형)이다. 연령 등급은 앱스토어 한국 19+, 구글 18+(타겟층). 아이폰 전용(iPad 는 호환 모드), 안드로이드는 세로 고정이 없고 접이식 기기는 시험하지 않았다. 빌드 · 제출 경위는 `docs/history/deploy-log-2026.md` 와 `docs/decisions/` 에 있다.
@@ -1828,6 +1830,41 @@ DB 칸 · 제약은 1/3 DB PR(#789, `messages.client_id` + `messages_client_id_u
 | 되돌림 | 관리자 웹 → 서버 순으로 되돌린다. enum 값은 지울 수 없어 DB 는 그대로 둔다 — 남아 있어도 옛 서버는 `REASON_TEXT` 에 없는 값이면 "다시 제출해 주세요"만 보내고 data 에서 `reason` 을 뺀다(`backend/app/admin/heart_task_notice.py:46-51`). 앱은 모르는 사유를 null 로 읽어(`tryParse`) 사유 줄만 빠진다 |
 | 앱 | 다음 앱 업데이트에 따로 넣는다(사용자 12-01 「앱은 다음에 넣고」). 지금 나가 있는 앱(사유 enum 3개)은 모르는 사유라 18a 반려 줄 · 18b-2 에 사유 없이 "반려"만 보이고, 푸시 · 알림함은 서버 글자로 사유가 보인다. 알림을 누르면 사유 알림 없는 18b 로 간다 |
 | 시험 | `supabase/tests/heart_tasks_test.sql` · `admin_heart_task_review_test.sql` · `backend/tests/admin/test_admin_heart_tasks.py` · `test_heart_task_notice.py` · `admin_web/test/heart_tasks/heart_task_item_test.dart` · `heart_task_review_screen_test.dart` |
+
+## 저녁 6시 카드 광고 푸시 `/batch/card-reminder` (사용자 2026-12-01, 브랜치 `feat/card-reminder-marketing`) — **아직 merge 전 · 서버 미배포 · Scheduler job 미생성**
+
+매일 18:00 Asia/Seoul 에 **아직 고르지 않은 카드가 있는 마케팅 동의자**에게 광고 푸시를 한 사람에 한 건 보낸다. 서버 코드만 바뀐다 — DB 마이그레이션 · 새 env · 새 시크릿 · 앱 변경이 없다(앱 1.0.6 이 `route: daily_card` 를 이미 오늘 탭으로 연다). job 은 **사용자 허락 뒤 대장이 만든다**. 만들면 서버 스케줄이 다섯 개가 된다(§4-15 표 · §5 표는 그때 고친다).
+
+| 항목 | 값 |
+| --- | --- |
+| 대상 | 만료 전(`expires_at > now`)이고 `card_decisions` 줄이 없는 무료 카드의 주인 ∩ `notification_settings.marketing = true` ∩ `profiles.status = 'active'` · `matching_paused = false` · `auto_hidden_at is null`. 설정 줄이 없는 사람은 기본값 꺼짐이라 안 간다. 그다음 대상만 사람마다 **오늘 탭과 같은 판정**(`app/cards/visibility.py` 의 `hidden_partners` · `shown_cards` — 오늘 탭 `GET /cards/today` 도 이 함수를 쓴다)으로 보일 카드가 한 장이라도 있는지 본다: 상대가 차단(양방향) · 지인 차단 · 이미 매칭 · 정지 · 탈퇴 · 자동 가림인 카드만 남았으면 안 간다. 카드가 여러 장이어도 한 건. 만료 없는 구매 카드는 보지 않는다 |
+| 문구 | 제목 `(광고) 도착한 카드가 있어요` · 본문 `지금 확인해 보세요 · 수신 거부: 설정 → 알림` (사용자가 고른 글자 그대로, `backend/app/cards/reminder.py`). data `{"route": "daily_card"}` |
+| 광고 규칙 | **동의자에게만** · 제목 앞 **(광고)** · 본문에 **수신 거부 방법**(앱 설정 → 알림 → 기타 "혜택·이벤트 소식" 스위치) · **21시 ~ 다음날 8시에는 보내지 않는다**(정보통신망법). 배치가 그 시각에 돌면(늦은 실행 · 손으로 실행) DB 를 읽지도 않고 `outside_ad_hours: 1` 로 접는다 |
+| 보내는 길 | `notify()` 에 kind `marketing` — 보내기 직전에 설정 스위치를 한 번 더 보고, 정지 · 탈퇴도 막는다. 알림함(`notifications`)에 남기지 않고 조용한 시간 보관함(`pending_pushes`)에도 넣지 않는다 |
+| 응답 | `{"targets": 4, "sent": 2, "skipped": 1, "failed": 0, "no_visible_card": 1, "outside_ad_hours": 0}` — 숫자만. `targets` 는 위 판정 전 대상 수(= `sent` + `skipped` + `failed` + `no_visible_card`). `skipped` 는 기기가 없거나 · 그새 스위치를 껐거나 · **`notify` 준비 중 DB 오류**(notify 가 오류를 삼키고 0 을 돌려준다)인 사람. `failed` 는 오늘 탭 판정 중 오류. 한 사람의 오류는 뒷사람을 막지 않는다. 로그 한 줄 `저녁 카드 광고 배치 남은카드주인=… 대상=… 보일카드없음=… 보냄=… 건너뜀=… 실패=…` |
+| 하루 두 번 막기 | "보냈다" 기록이 없다(DB 변경 없이 가려고). **재시도 0(`--max-retry-attempts=0`)이고 손으로 다시 돌리지 않는다** — 같은 날 두 번 돌면 두 번 간다. **재시도 0 이어도 Cloud Scheduler 는 아주 드물게 같은 실행을 두 번 보낼 수 있고, 그때는 두 번 간다.** 막아야 할 일이 생기면 `(profile_id, 날짜)` 유일 표에 먼저 넣고 넣은 사람에게만 보내는 방식으로 바꾼다(DB 변경 · 백로그) |
+| 비용 | Cloud Scheduler 는 결제 계정당 job 3개까지 무료, 넘는 job 은 하나에 월 약 0.1달러 |
+| 시험 | `backend/tests/cards/test_card_reminder.py` · `tests/cards/test_batch_router.py` · `tests/test_route_gates.py` · `tests/test_deploy_docs.py` |
+
+만들 명령(인증은 §4-3 의 스케줄러 계정 · audience 그대로):
+
+```bash
+# 매일 18:00 Asia/Seoul. 재시도 0 — 하루 두 번 가지 않게(위 표).
+gcloud scheduler jobs create http campus-mate-card-reminder \
+  --location=asia-northeast3 \
+  --schedule="0 18 * * *" \
+  --time-zone="Asia/Seoul" \
+  --uri="<cloud-run-url>/batch/card-reminder" \
+  --http-method=POST \
+  --oidc-service-account-email=campus-mate-scheduler@<PROJECT_ID>.iam.gserviceaccount.com \
+  --oidc-token-audience=<cloud-run-url> \
+  --attempt-deadline=600s \
+  --max-retry-attempts=0
+```
+
+- **`gcloud scheduler jobs run campus-mate-card-reminder` 로 손으로 돌리지 않는다** — 그날 18시에 이미 갔으면 한 번 더 간다. 꼭 확인하려면 job 을 만들기 전, 또는 그날 18시 배치가 실패한 날에만 한 번.
+- 순서: 서버 배포가 먼저다. 옛 서버에 job 이 먼저 붙으면 매일 404 가 쌓인다(아무것도 나가지 않는다).
+- 멈추려면 `gcloud scheduler jobs pause campus-mate-card-reminder --location=asia-northeast3`.
 
 ## 5. 현재 배포 상태 (아래 표는 2026-11-14 새벽 기준 — 2026-11-16 개정은 개정 5 바로 아래 네 문단(종전 서술: "첫 네 문단", 그 앞 "첫 세 문단"), 2026-11-17 개정 5 는 개정 6 바로 아래 문단, 2026-11-18 개정 6 은 개정 7 바로 아래 문단, 지금 운영은 2026-11-18 개정 7 — 맨 위 문단)
 
