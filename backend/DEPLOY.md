@@ -567,7 +567,7 @@ gcloud scheduler jobs create http campus-mate-cleanup \
 1. 디스코드 "무료 하트 인증 1건 (제출: `<id>`, 계정: `<profile_id>`, 항목: `everytime_post`)" 을 본다. 사진 · 경로 · 이름은 싣지 않는다.
 2. Supabase 대시보드 → Table editor → `heart_task_submissions` 에서 `id` 로 줄을 찾고, `storage_path` 로 Storage → `heart-task-proofs` 의 파일을 연다. **칸 이름은 `storage_paths`(경로 1~3개 배열)로 바뀌었다 — 대시보드로 열 때는 배열의 경로를 하나씩 연다. 운영 검수의 기본 길은 이제 관리자 웹의 인증샷 검수(사진 여러 장을 넘겨 본다)다.**
 3. **승인**: 그 줄의 `status` 를 `approved` 로 저장한다 — 하트는 DB 트리거가 한 번만 준다(`reward_hearts` 만큼, 사유 `free_task`).
-   **반려**: **"Edit row" 패널에서 `status` = `rejected` 와 `reject_reason`(`date_missing` · `not_verified` · `reused`) 을 한 번에 저장**한다 — 한 칸씩 저장하면 check 23514 로 막힌다.
+   **반려**: **"Edit row" 패널에서 `status` = `rejected` 와 `reject_reason`(`date_missing` · `not_verified` · `reused` · `open_chat_karrot`) 을 한 번에 저장**한다 — 한 칸씩 저장하면 check 23514 로 막힌다. (`open_chat_karrot` 은 2026-12-01 에 더했다 — 아래 "인증샷 반려 사유 오픈채팅 · 당근" 절.)
    Edit row 가 바꾸지 않은 칸(`created_at` 등)까지 다시 보내 `CM409` 로 막히면 SQL Editor 에서 한 줄로 한다:
 
 ```sql
@@ -1814,6 +1814,20 @@ DB 칸 · 제약은 1/3 DB PR(#789, `messages.client_id` + `messages_client_id_u
 | 순서 | 서버 먼저 나가도 옛 앱 영향 없음. 앱이 먼저 나가면 옛 서버 응답(reason · code 없음)을 지금처럼 중복으로 보인다 |
 | 참고 | 닉네임 확인 길에 요청 제한이 없다 — reason 으로 금지어 여부가 갈려 목록을 하나씩 캐 볼 수 있다. 학교 인증 사용자만 부르고 금지어가 짐작하기 쉬운 낱말이라 피해는 작다(검토 "참고") |
 | 시험 | `backend/tests/profile_onboarding/test_onboarding_router.py` · `backend/tests/me/test_me_profile_update.py` |
+
+## 인증샷 반려 사유 오픈채팅 · 당근 (2026-12-01, 브랜치 `feat/heart-task-reject-open-chat`) — **아직 merge 전 · 운영 DB 미적용 · 서버 · 관리자 웹 미배포**
+
+사용자 원문 12-01 「웹사이트 인증샷검수 반려에 "오픈채팅 및 당근 공유 금지" 사항 만들어줘」, 글자는 「말씀하신 그대로」.
+
+| 항목 | 값 |
+| --- | --- |
+| DB | `20261201121339_heart_task_reject_open_chat_karrot` — enum `heart_task_reject_reason` 에 `open_chat_karrot` 한 값. 함수 · RLS · grant 그대로 |
+| 서버 | `POST /admin/heart-tasks/{id}/reject` 몸통 `reason` 에 `open_chat_karrot`(`heart_task_review.py` `RejectBody`). 반려 푸시 · 알림함 본문 "오픈채팅 및 당근 공유 금지 · 다시 제출해 주세요", data `reason: open_chat_karrot`(`heart_task_notice.py` `REASON_TEXT`) |
+| 관리자 웹 | 인증샷 검수 반려 펼침의 4번째 줄 "오픈채팅 및 당근 공유 금지"(`admin_web/lib/heart_tasks/heart_task_item.dart`). pen krcn9 은 아직 3줄이다 |
+| 순서 | **PR 을 둘로 나눈다(대장 결정, A안)** — `.github/workflows/admin-web.yml` 이 main 에 `admin_web/**` 가 들어오면 바로 Vercel 운영 배포를 하기 때문이다. ① DB 마이그레이션 · 서버 · 문서 PR → merge → 운영 DB 적용 → 서버 100%. ② 그다음 관리자 웹 PR(`heart_task_item.dart` · `heart_task_review_screen.dart` 주석 · 시험 2개) → merge(= 자동 배포). 서버가 DB 보다 먼저 나가면 DB 가 모르는 enum 값이라 그 사유의 반려가 거부된다. 관리자 웹이 서버보다 먼저 나가면 4번째 사유만 422 로 끝나고 데이터는 바뀌지 않는다 |
+| 되돌림 | 관리자 웹 → 서버 순으로 되돌린다. enum 값은 지울 수 없어 DB 는 그대로 둔다 — 남아 있어도 옛 서버는 `REASON_TEXT` 에 없는 값이면 "다시 제출해 주세요"만 보내고 data 에서 `reason` 을 뺀다(`backend/app/admin/heart_task_notice.py:46-51`). 앱은 모르는 사유를 null 로 읽어(`tryParse`) 사유 줄만 빠진다 |
+| 앱 | 다음 앱 업데이트에 따로 넣는다(사용자 12-01 「앱은 다음에 넣고」). 지금 나가 있는 앱(사유 enum 3개)은 모르는 사유라 18a 반려 줄 · 18b-2 에 사유 없이 "반려"만 보이고, 푸시 · 알림함은 서버 글자로 사유가 보인다. 알림을 누르면 사유 알림 없는 18b 로 간다 |
+| 시험 | `supabase/tests/heart_tasks_test.sql` · `admin_heart_task_review_test.sql` · `backend/tests/admin/test_admin_heart_tasks.py` · `test_heart_task_notice.py` · `admin_web/test/heart_tasks/heart_task_item_test.dart` · `heart_task_review_screen_test.dart` |
 
 ## 5. 현재 배포 상태 (아래 표는 2026-11-14 새벽 기준 — 2026-11-16 개정은 개정 5 바로 아래 네 문단(종전 서술: "첫 네 문단", 그 앞 "첫 세 문단"), 2026-11-17 개정 5 는 개정 6 바로 아래 문단, 2026-11-18 개정 6 은 개정 7 바로 아래 문단, 지금 운영은 2026-11-18 개정 7 — 맨 위 문단)
 

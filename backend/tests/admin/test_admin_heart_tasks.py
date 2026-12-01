@@ -279,7 +279,7 @@ def test_reject_sends_the_chosen_reason(client, world):
 
 
 @pytest.mark.parametrize("body", [None, {}, {"reason": "blurry"}, {"reason": None}])
-def test_reject_without_one_of_the_three_reasons_is_422(client, world, body):
+def test_reject_without_one_of_the_known_reasons_is_422(client, world, body):
     world.submissions[S1] = submission(S1)
 
     response = client.post(f"/admin/heart-tasks/{S1}/reject", headers=ADMIN_HEADERS, json=body)
@@ -333,7 +333,8 @@ def test_request_ip(forwarded, client_host, expected):
 
 # 결과 알림(10-18 사용자 결정 "가") -----------------------------------------------------
 
-REASON_TEXT = {"date_missing": "날짜가 안 보여요", "not_verified": "게시글·공유가 확인되지 않아요", "reused": "이미 쓴 캡처예요"}
+REASON_TEXT = {"date_missing": "날짜가 안 보여요", "not_verified": "게시글·공유가 확인되지 않아요", "reused": "이미 쓴 캡처예요",
+               "open_chat_karrot": "오픈채팅 및 당근 공유 금지"}
 NIGHT = datetime(2026, 10, 18, 23, 0, tzinfo=SEOUL)
 
 
