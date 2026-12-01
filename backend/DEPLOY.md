@@ -1636,13 +1636,14 @@ INFO 를 켠 로거는 핸들러를 직접 달아서 같은 로거의 WARNING �
 | 항목 | 값 |
 | --- | --- |
 | 바뀐 응답 | `GET /admin/users` · `POST /admin/users/search` 의 줄마다 `gender`(`male` · `female` · null) · `acquisition_channel`(`everytime` · `instagram` · `friend` · `community` · `other` · null)이 더해졌다. `GET /admin/users/{id}` 는 거기에 `acquisition_note`(기타일 때 30자 메모, 그 밖은 null)도. 옛 칸은 그대로다 |
-| 새 경로 | `GET /admin/users/totals` → `{"gender": {"male", "female", "none"}, "acquisition_channel": {"everytime", "instagram", "friend", "community", "other", "none"}}` 개수만(null = `none`). 다른 관리자 경로와 같은 관문(`get_admin_caller` — 로그인 → 2단계 aal2 → 명단) 아래이고, 읽기라 작업 기록에 남기지 않는다 |
-| 합계 기준 | **관리자 계정**(`id=not.in.(관리자)`)과 **테스트대학 사람**(학교 `region_group` = `e2e`, 11-17 사용자 요청)을 뺀다. 학교가 아직 없는 가입 중 사람은 센다(`or=(university_id.is.null,university_id.not.in.(시험 학교))` — `universities!inner` 는 이 사람을 빼므로 쓰지 않는다). 그래서 테스트대학이 보이는 사용자 목록과 숫자가 다르다. 상태(가입 중 · 승인 · 정지 · **탈퇴**)는 가리지 않는다. 탈퇴(`withdraw_account`)는 성별 · 경로 칸을 지우지 않아 탈퇴자도 원래 값으로 세진다 |
-| 세는 방법 | 칸 값마다 PostgREST `count=exact` 한 번씩(성별 3 + 경로 6 = 9번, 동시에). 줄을 내려받아 세지 않는다(1000줄 상한에 잘린다) |
-| 화면 | 관리자 웹 A5 찾기: 칩 줄 오른쪽에 합계 한 줄, 표 끝에 "성별" · "들어온 경로" 두 칸. 상세: 머리 카드 메타 줄 끝에 성별 · 들어온 경로(기타면 메모). 경로 글자는 앱 20d 칩(`app_ko.arb`)과 같다(`friend` = "친구 소개") |
+| 새 경로 | `GET /admin/users/totals` → `{"gender": {"male", "female", "none"}, "withdrawn": N, "acquisition_channel": {"everytime", "instagram", "friend", "community", "other", "none"}}` 개수만(null = `none`, `withdrawn` 은 2026-12-01 개정으로 더해짐). 다른 관리자 경로와 같은 관문(`get_admin_caller` — 로그인 → 2단계 aal2 → 명단) 아래이고, 읽기라 작업 기록에 남기지 않는다 |
+| 합계 기준 | **관리자 계정**(`id=not.in.(관리자)`)과 **테스트대학 사람**(학교 `region_group` = `e2e`, 11-17 사용자 요청)을 뺀다. 학교가 아직 없는 가입 중 사람은 센다(`or=(university_id.is.null,university_id.not.in.(시험 학교))` — `universities!inner` 는 이 사람을 빼므로 쓰지 않는다). 그래서 테스트대학이 보이는 사용자 목록과 숫자가 다르다. **2026-12-01 개정(사용자 요청)**: 성별 세 칸은 탈퇴한 사람을 빼고(`status=neq.withdrawn`) 탈퇴는 `withdrawn` 하나로 따로 센다(`status=eq.withdrawn`, 관리자 · 테스트대학 제외는 같다). 가입 중 · 승인 · 정지는 성별 칸에 남는다. 들어온 경로는 탈퇴도 센다 — 남 + 여 + 미입력 + 탈퇴 = 경로 합계. 탈퇴(`withdraw_account`)는 성별 · 경로 칸을 지우지 않아 탈퇴자도 원래 값으로 세진다(보관 기한이 지나 지워진 계정은 세지 않는다). 종전 서술: "상태(가입 중 · 승인 · 정지 · 탈퇴)는 가리지 않는다" |
+| 세는 방법 | 칸 값마다 PostgREST `count=exact` 한 번씩(성별 3 + 탈퇴 1 + 경로 6 = 10번, 동시에 — 12-01 개정 전 9번). 줄을 내려받아 세지 않는다(1000줄 상한에 잘린다) |
+| 화면 | 관리자 웹 A5 찾기: 칩 줄 오른쪽에 합계 한 줄(12-01 개정: "남 N명 · 여 N명 · 미입력 N명 · 탈퇴 N명 / 들어온 경로: … (테스트대학 제외)", 남 · 여 숫자만 색), 표 끝에 "성별" · "들어온 경로" 두 칸. 상세: 머리 카드 메타 줄 끝에 성별 · 들어온 경로(기타면 메모). 경로 글자는 앱 20d 칩(`app_ko.arb`)과 같다(`friend` = "친구 소개") |
 | 시험 | pytest `backend/tests/admin/test_admin_users.py`(합계 · 목록 · 상세 칸), admin_web `test/users/` · `test/api/admin_api_users_billing_test.dart` |
 
 - **배포 순서**: 머지하면 관리자 웹은 Vercel 로 바로 나가고 서버는 §2 고정 3단계(사용자 승인)다. 관리자 웹이 먼저 나가도 깨지지 않는다 — 옛 서버에서는 합계 자리에 "합계를 불러오지 못했어요"(옛 서버는 `/totals` 를 `/{user_id}` 로 읽어 422), 성별 칸은 "—", 경로 칸은 "미응답" 으로 보인다(옛 서버가 칸을 보내지 않아서라 실제 미응답이 아니다). 서버를 올린 뒤 바르게 보인다.
+- **12-01 개정(탈퇴 따로 세기) 배포 순서**: 어느 쪽이 먼저 나가도 깨지지 않는다. 새 서버 + 옛 웹: 옛 웹은 `withdrawn` 을 무시하고 남 · 여 · 미입력은 탈퇴가 빠진 값으로 보인다. 옛 서버 + 새 웹: `withdrawn` 이 없으면 "탈퇴 N명" 만 빼고 보인다(옛 서버 성별 칸에는 탈퇴가 섞여 있어 0 으로 적지 않는다). 새 env · 시크릿 · 마이그레이션은 없고 되돌림은 코드만의 일이다.
 - **롤백**: 서버를 앞 리비전으로 되돌리면 위 "관리자 웹이 먼저" 상태로 돌아간다. 사용자 앱 · DB 에는 영향이 없다.
 - **배포(2026-11-17, 대장 전달 값 — 이 문서 담당이 클라우드를 조회하지 않았다)**: 서버 `campus-mate-backend-00131-ret`(태그 `a1117`)에 #762 가 실려 나갔고, 이어 #766(합계에서 테스트대학 제외)을 실은 **`00133-pav`(태그 `t1117`) 가 트래픽 100%** 다. **되돌림 대상은 `00131-ret`** — 되돌리면 합계에 테스트대학 사람이 다시 들어간다(성별 · 경로 칸과 합계 자체는 남는다). 관리자 웹은 #767 이 합계 줄에 "(테스트대학 제외)" 를 붙였고 Vercel 자동 배포가 성공했다. 현재 운영 리비전은 §5 개정 6(2026-11-18 개정, 종전 서술: "§5 개정 5").
 
