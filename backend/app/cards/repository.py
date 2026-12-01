@@ -119,6 +119,30 @@ class CardRepository(PostgrestRepository):
             )
         return {row["owner_id"] for row in rows}
 
+    async def fetch_undecided_cards_by_owner(self, now: datetime) -> dict[str, list[dict]]:
+        """주인 → 만료 전이고 아직 결정하지 않은 무료 카드들({id, target_id}) — 저녁 카드 광고(cards/reminder.py)의 재료.
+        상대가 차단 · 매칭 · 정지 · 탈퇴 · 자동 가림이라 오늘 탭에 안 보일 카드도 들어 있다 — 그 판정은 광고 대상에게만
+        visibility.shown_cards 로 따로 한다. 만료가 없는 구매 카드(expires_at null)는 보지 않는다. 결정 여부는 fetch_live_cards 처럼
+        임베드가 null 인지로 거른다. 결정한 카드도 같이 읽혀 사람 수보다 줄이 많을 수 있어 쪽을 넘겨 끝까지 읽는다(db-max-rows)."""
+        rows = await read_all_pages(lambda page: self._rows("daily_cards", {
+            "select": "id,owner_id,target_id,card_decisions(card_id)", "expires_at": f"gt.{now.isoformat()}", **page,
+        }), "id")
+        cards: dict[str, list[dict]] = {}
+        for row in rows:
+            if not row["card_decisions"]:
+                cards.setdefault(row["owner_id"], []).append({"id": row["id"], "target_id": row["target_id"]})
+        return cards
+
+    async def fetch_marketing_recipients(self) -> set[str]:
+        """광고 푸시를 받아도 되는 사람: 마케팅에 동의했고(설정 줄이 있고 marketing=true — 줄이 없으면 기본값 꺼짐)
+        가입을 마쳤고(active) 매칭을 쉬지 않고 자동 가림이 아니다(card_issue_owners 와 같은 뜻). 정지 · 탈퇴는 notify 가 한 번 더 막는다."""
+        rows = await read_all_pages(lambda page: self._rows("notification_settings", {
+            "select": "profile_id,profiles!inner(status,matching_paused,auto_hidden_at)", "marketing": "eq.true",
+            "profiles.status": "eq.active", "profiles.matching_paused": "eq.false",
+            "profiles.auto_hidden_at": "is.null", **page,
+        }), "profile_id")
+        return {row["profile_id"] for row in rows}
+
     async def save_issue_weekdays(self, region_group: str, weekdays: list[int]) -> None:
         response = await self._patch(
             "region_group_settings",
