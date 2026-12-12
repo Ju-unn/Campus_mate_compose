@@ -45,7 +45,8 @@ class HomeRepository(PostgrestRepository):
         return response.json()[0]
 
     async def count_recruits(self, university_id: str) -> int:
-        # 모집 인원 = 그 학교에서 가입을 끝낸 사람(홈 "가입 수"와 같은 기준, 코호트 계획서 결정 3).
+        # 모집 인원 = 그 학교에서 가입을 끝낸 사람(active, 코호트 계획서 결정 3).
+        # 홈 "가입 수"(home_stats)는 2026-12-12 부터 가입 중 · 탈퇴도 세어 이 값과 기준이 다르다.
         response = await self._client.get(
             f"{self._postgrest_url}/profiles",
             params={"university_id": f"eq.{university_id}", "status": "eq.active", "select": "id", "limit": 1},
