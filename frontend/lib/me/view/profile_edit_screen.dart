@@ -8,7 +8,7 @@ import 'package:campus_mate/core/theme/app_radius.dart';
 import 'package:campus_mate/core/theme/app_spacing.dart';
 import 'package:campus_mate/core/theme/app_typography.dart';
 import 'package:campus_mate/me/model/data/my_profile.dart';
-import 'package:campus_mate/me/view/edit_app_bar.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/me/viewmodel/my_profile_provider.dart';
 import 'package:campus_mate/me/viewmodel/profile_edit_view_model.dart';
 import 'package:campus_mate/profile/bio/view/bio_screen.dart';

@@ -1,5 +1,6 @@
 import 'package:campus_mate/chat/view/chat_input_bar.dart';
 import 'package:campus_mate/common/widgets/app_button.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/core/l10n/error_text.dart';
 import 'package:campus_mate/core/l10n/l10n_context.dart';
 import 'package:campus_mate/core/theme/app_colors.dart';
@@ -84,20 +85,11 @@ class _InquiryScreenState extends ConsumerState<InquiryScreen> {
       context.pop();
     });
     return Scaffold(
-      appBar: AppBar(
-        title: Text(context.l10n.inquiryScreenTitle, style: AppTypography.navTitle.copyWith(color: AppColors.ink)),
+      // pen `bFZwF`: 뒤로 48(`R1bD2`, 왼쪽 8) + 간격 4 → 제목 x60.
+      appBar: EditAppBar.nav(
+        title: context.l10n.inquiryScreenTitle,
+        onBack: () => Navigator.of(context).maybePop(),
         centerTitle: false,
-        // pen `bFZwF`: 뒤로 48(`R1bD2`, 왼쪽 8) + 간격 4 → 제목 x60.
-        leadingWidth: 56,
-        titleSpacing: 4,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: AppSpacing.xs),
-          child: IconButton(
-            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(AppIcons.arrowLeft, size: 22, color: AppColors.ink),
-          ),
-        ),
       ),
       body: SafeArea(
         child: Column(

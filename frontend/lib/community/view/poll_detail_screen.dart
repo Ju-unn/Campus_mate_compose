@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/common/widgets/app_button.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/common/widgets/section_header.dart';
 import 'package:campus_mate/community/model/data/community_item.dart';
 import 'package:campus_mate/community/model/data/poll.dart';
@@ -21,7 +22,6 @@ import 'package:campus_mate/community/viewmodel/poll_detail_view_model.dart';
 import 'package:campus_mate/core/l10n/error_text.dart';
 import 'package:campus_mate/core/l10n/l10n_context.dart';
 import 'package:campus_mate/core/theme/app_colors.dart';
-import 'package:campus_mate/core/theme/app_icons.dart';
 import 'package:campus_mate/core/theme/app_motion.dart';
 import 'package:campus_mate/core/theme/app_spacing.dart';
 import 'package:campus_mate/core/theme/app_typography.dart';
@@ -94,21 +94,7 @@ class _PollDetailScreenState extends ConsumerState<PollDetailScreen> {
     });
     return Scaffold(
       // pen `bcnJx`: 17b 와 같은 규격 — 뒤로 `b0V9g8` 48(arrow-left 22), 제목 `SKAG4` x60.
-      appBar: AppBar(
-        leadingWidth: 56,
-        titleSpacing: AppSpacing.xxs,
-        leading: Navigator.of(context).canPop()
-            ? Padding(
-                padding: const EdgeInsets.only(left: AppSpacing.xs),
-                child: IconButton(
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(AppIcons.arrowLeft, size: 22, color: AppColors.ink),
-                ),
-              )
-            : null,
-        title: Text(_title(context, state.item), style: AppTypography.navTitle),
-      ),
+      appBar: EditAppBar.nav(title: _title(context, state.item)),
       body: _body(context, state),
     );
   }

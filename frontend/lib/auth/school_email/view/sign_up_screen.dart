@@ -7,6 +7,7 @@ import 'package:campus_mate/auth/school_email/viewmodel/verify_code_view_model.d
 import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/common/widgets/app_button.dart';
 import 'package:campus_mate/common/widgets/app_toast.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/common/widgets/field_error_line.dart';
 import 'package:campus_mate/common/widgets/text_action_button.dart';
 import 'package:campus_mate/common/widgets/wash_notice.dart';
@@ -22,7 +23,6 @@ import 'package:campus_mate/core/theme/app_spacing.dart';
 import 'package:campus_mate/core/theme/app_typography.dart';
 import 'package:campus_mate/graduate/view/gate_toast.dart';
 import 'package:campus_mate/graduate/view/method_back.dart';
-import 'package:campus_mate/graduate/view/method_back_app_bar.dart';
 import 'package:campus_mate/graduate/viewmodel/method_back_view_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -84,7 +84,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     final notice = _notice;
 
     final scaffold = Scaffold(
-      appBar: goBack == null ? null : MethodBackAppBar(onBack: goBack),
+      appBar: goBack == null ? null : EditAppBar(onBack: goBack),
       body: SafeArea(
         child: CustomScrollView(
           slivers: [

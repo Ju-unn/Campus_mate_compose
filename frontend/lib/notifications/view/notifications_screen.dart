@@ -1,5 +1,6 @@
 import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/common/widgets/app_button.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/common/widgets/empty_notice.dart';
 import 'package:campus_mate/common/widgets/full_screen_notice.dart';
 import 'package:campus_mate/common/widgets/icon_3d.dart';
@@ -44,23 +45,10 @@ class NotificationsScreen extends ConsumerWidget {
     final hasUnread = ref.watch(unreadCountProvider) > 0;
     return Scaffold(
       // pen `XG5nM`(AppBar · Sub `KH1hX`) 높이 56 · 좌우 여백 12 · 간격 4 — 뒤로 `ftxse` 48 이 x12, 제목 `YSMvI` 가 x64, 오른쪽 글자 버튼 `q7PN8` 이 x268~348.
-      appBar: AppBar(
-        leadingWidth: 60,
-        titleSpacing: AppSpacing.xxs,
+      appBar: EditAppBar(
+        title: context.l10n.notificationsScreenTitle,
+        onBack: () => _exit(context),
         centerTitle: false,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: AppSpacing.sm),
-          // leading 칸은 높이가 56 으로 고정이라 Align 으로 느슨하게 풀어야 화살표 칸이 48×48 로 나온다.
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: IconButton(
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              onPressed: () => _exit(context),
-              icon: const Icon(AppIcons.arrowLeft, size: 22, color: AppColors.ink),
-            ),
-          ),
-        ),
-        title: Text(context.l10n.notificationsScreenTitle, style: AppTypography.subNavTitle.copyWith(color: AppColors.ink)),
         actions: [
           // "모두 읽음" 은 목록 모습에서만(빈 상태 · 실패 · 로딩에는 없다). 안 읽은 게 없으면 누를 일이 없어 숨긴다 — pen 에 없는 상태.
           if (state.phase == NotificationsPhase.list && hasUnread)

@@ -1,11 +1,9 @@
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/common/widgets/empty_notice.dart';
 import 'package:campus_mate/common/widgets/retry_notice.dart';
 import 'package:campus_mate/core/l10n/error_text.dart';
 import 'package:campus_mate/core/router/app_routes.dart';
-import 'package:campus_mate/core/theme/app_colors.dart';
-import 'package:campus_mate/core/theme/app_icons.dart';
 import 'package:campus_mate/core/theme/app_spacing.dart';
-import 'package:campus_mate/core/theme/app_typography.dart';
 import 'package:campus_mate/friend_review/model/data/friend_review.dart';
 import 'package:campus_mate/friend_review/view/friend_review_card.dart';
 import 'package:campus_mate/friend_review/viewmodel/friend_review_list_ui_state.dart';
@@ -55,19 +53,7 @@ class FriendReviewListFrame extends ConsumerWidget {
         args: _args,
         child: Scaffold(
           // pen `Ho9RC` · `AcgUb` 56, 여백 [0,8], 간격 4 — 뒤로 `miO1L` · `X96tq` 48(arrow-left 22), 제목 x60. 하단 내비 없음.
-          appBar: AppBar(
-            leadingWidth: 56,
-            titleSpacing: AppSpacing.xxs,
-            leading: Padding(
-              padding: const EdgeInsets.only(left: AppSpacing.xs),
-              child: IconButton(
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: () => _exit(context),
-                icon: const Icon(AppIcons.arrowLeft, size: 22, color: AppColors.ink),
-              ),
-            ),
-            title: Text(title, style: AppTypography.navTitle.copyWith(color: AppColors.ink)),
-          ),
+          appBar: EditAppBar.nav(title: title, onBack: () => _exit(context)),
           body: SafeArea(child: _body(context, ref, state)),
         ),
       ),

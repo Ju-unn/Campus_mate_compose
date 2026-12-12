@@ -17,6 +17,7 @@ import 'package:campus_mate/billing/task/view/heart_task_actions.dart';
 import 'package:campus_mate/billing/task/view/heart_task_row.dart';
 import 'package:campus_mate/billing/task/viewmodel/heart_tasks_view_model.dart';
 import 'package:campus_mate/common/widgets/app_toast.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/common/widgets/icon_3d.dart';
 import 'package:campus_mate/common/widgets/retry_notice.dart';
 import 'package:campus_mate/core/analytics/analytics_provider.dart';
@@ -195,22 +196,8 @@ class _HeartStoreScreenState extends ConsumerState<HeartStoreScreen> {
 
   /// pen `RRpV8`(AppBar · Sub 360×56): 안쪽 [0,12], 뒤로 48 (x12), 제목 "하트" 18/700 (x64), 오른쪽 3D 도움말 24 (누름 48, x300).
   PreferredSizeWidget _appBar(BuildContext context) {
-    return AppBar(
-      toolbarHeight: 56,
-      leadingWidth: 60,
-      titleSpacing: AppSpacing.xxs,
-      leading: Navigator.of(context).canPop()
-          ? Align(
-              alignment: Alignment.centerRight,
-              child: IconButton(
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(AppIcons.arrowLeft, size: 22, color: AppColors.ink),
-              ),
-            )
-          : null,
-      title: Text(context.l10n.commonHeart, style: AppTypography.subNavTitle.copyWith(color: AppColors.ink)),
+    return EditAppBar(
+      title: context.l10n.commonHeart,
       actions: [
         IconButton(
           tooltip: context.l10n.billingHelpTooltip,
