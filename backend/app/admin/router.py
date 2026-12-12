@@ -12,6 +12,7 @@ from app.admin.leave_reasons import router as leave_reasons_router
 from app.admin.matching import router as matching_router
 from app.admin.moderation import router as moderation_router
 from app.admin.notices import router as notices_router
+from app.admin.pair_game_questions import router as pair_game_questions_router
 from app.admin.report_review import router as report_review_router
 from app.admin.server_status import router as server_status_router
 from app.admin.stats import router as stats_router
@@ -35,6 +36,7 @@ router.include_router(inquiry_review_router)
 router.include_router(server_status_router)
 router.include_router(notices_router)
 router.include_router(leave_reasons_router)
+router.include_router(pair_game_questions_router)
 
 
 @router.get("/me")
