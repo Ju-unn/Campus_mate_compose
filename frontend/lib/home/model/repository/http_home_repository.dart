@@ -43,9 +43,10 @@ class HttpHomeRepository implements HomeRepository {
         return HomeSummary(
           reviewRating: rating,
           reviewCount: count,
-          deliveredCards: json['delivered_cards'] as int,
-          signups: json['signups'] as int,
-          conversationsStarted: json['conversations_started'] as int,
+          // 칸이 없으면(옛 서버) 0 — 서버가 문턱(HOME_STATS_MIN_SIGNUPS) 아래에서 주는 값과 같아 홈이 통계 줄을 숨긴다.
+          deliveredCards: json['delivered_cards'] as int? ?? 0,
+          signups: json['signups'] as int? ?? 0,
+          conversationsStarted: json['conversations_started'] as int? ?? 0,
           campuses: (json['campuses'] as List<dynamic>).cast<String>(),
           profileCompletionPercent: json['profile_completion_percent'] as int,
           // 옛 서버는 칸이 없다 — 빈 목록. 모르는 값은 건너뛴다(한 값 때문에 홈 전체가 실패하지 않게).
