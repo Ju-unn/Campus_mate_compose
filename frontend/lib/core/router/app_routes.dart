@@ -86,6 +86,9 @@ abstract final class AppRoutes {
   /// 조각 5 — 채팅방(화면 14). `/chat/:matchId`
   static const String chatRoom = '/chat';
 
+  /// 우리 통할까? 문제 화면(pen `Tg3Yz`) — 채팅방 아래 경로 `/chat/:matchId/pair-game`. 상대 닉네임은 extra 로 받는다.
+  static const String pairGame = '/pair-game';
+
   /// 조각 6 — 차단 목록(화면 16f), 상대 프로필 상세(14c). `/profiles/:profileId`
   static const String blockList = '/settings/blocks';
   static const String partnerProfile = '/profiles';

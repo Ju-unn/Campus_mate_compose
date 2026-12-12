@@ -18,13 +18,22 @@ import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/common/result.dart';
 import 'package:campus_mate/common/widgets/app_button.dart';
 import 'package:campus_mate/common/widgets/confirm_popup.dart';
+import 'package:campus_mate/core/router/app_routes.dart';
 import 'package:campus_mate/core/theme/app_colors.dart';
 import 'package:campus_mate/core/theme/app_icons.dart';
 import 'package:campus_mate/l10n/app_localizations.dart';
+import 'package:campus_mate/pair_game/model/data/pair_game_question.dart';
+import 'package:campus_mate/pair_game/model/data/pair_game_state.dart';
+import 'package:campus_mate/pair_game/view/pair_game_nudge.dart';
+import 'package:campus_mate/pair_game/view/pair_game_play_screen.dart';
+import 'package:campus_mate/pair_game/view/pair_game_result_card.dart';
+import 'package:campus_mate/pair_game/view/pair_game_room_card.dart';
+import 'package:campus_mate/pair_game/view/pair_game_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import '../model/repository/fake_chat_repository.dart';
 
@@ -801,9 +810,9 @@ void main() {
       await pumpRoom(tester);
 
       expect(find.byType(ChatIntroCard), findsNothing);
-      // 목록 자리 = 14g 배너 아래 끝 ~ 입력창 위 끝.
+      // 목록 자리 = 14g 배너 아래 끝 ~ 우리 통할까? 안내 줄 위 끝(빈 방은 입력창 위에 안내 줄이 있다, pen jmvBV `Pa9KQ`).
       final top = tester.getRect(find.byType(TrustBanner)).bottom;
-      final bottom = tester.getRect(find.byType(ChatInputBar)).top;
+      final bottom = tester.getRect(find.byType(PairGameNudge)).top;
       expect(tester.getCenter(find.text(hint)).dy, moreOrLessEquals((top + bottom) / 2, epsilon: 1));
     });
 
@@ -929,11 +938,329 @@ void main() {
         await pumpRoom(tester, scale: scale, height: 640);
         expect(tester.takeException(), isNull);
 
+        // 빈 방은 입력창 위에 우리 통할까? 안내 줄(큰 글자에서 두 줄)이 있어 목록 자리가 좁다 — 카드 토글까지 올려서 누른다.
+        await tester.scrollUntilVisible(find.text('자세히 보기'), 100, scrollable: find.byType(Scrollable).first);
         await tester.tap(find.text('자세히 보기'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text('접기'), findsOneWidget);
       });
     }
+  });
+  // 우리 통할까?(값표 5 · 6, 대장 결정 4 · 5 · 9). 입력창 게임 버튼 · 안내 줄 · 시트 · 문제 화면 · 방 안 카드.
+  group('우리 통할까?', () {
+    const startLine = '우리 통할까? 게임을 시작했어요';
+    const resultLine = '우리 통할까? 결과가 나왔어요';
+    const questions = [
+      PairGameQuestion(id: 101, topic: 'date', optionA: '밥', optionB: '카페'),
+      PairGameQuestion(id: 201, topic: 'food', optionA: '부먹', optionB: '찍먹'),
+      PairGameQuestion(id: 301, topic: 'rest', optionA: '바다', optionB: '산'),
+      PairGameQuestion(id: 401, topic: 'habit', optionA: '아침형', optionB: '저녁형'),
+      PairGameQuestion(id: 501, topic: 'love', optionA: '연애 공개', optionB: '조용히'),
+    ];
+
+    PairGameState game(PairGameStatus status, {PairGameResult? result}) => PairGameState(
+          status: status,
+          startedByMe: status == PairGameStatus.waitingPartner,
+          expiresAt: DateTime.now().add(const Duration(days: 3)),
+          result: result,
+        );
+
+    List<Message> chat(int count) => [
+          for (var index = 0; index < count; index++)
+            messageFixture(
+              id: 'c$index',
+              senderId: index.isEven ? partnerId : myId,
+              body: '대화 $index',
+              createdAt: DateTime(2026, 12, 12, 9).add(Duration(minutes: index)),
+            ),
+        ];
+
+    Message gameLine(MessageKind kind, String body, {int minute = 30}) => messageFixture(
+          id: kind.wire,
+          senderId: myId,
+          kind: kind,
+          body: body,
+          createdAt: DateTime(2026, 12, 12, 9, minute),
+        );
+
+    // 문제 화면이 실제 경로(`/chat/:matchId/pair-game`)로 열리게 라우터를 단다.
+    Future<void> pumpRouted(
+      WidgetTester tester, {
+      List<Message> messages = const [],
+      PairGameState? pairGame,
+      bool partnerLeft = false,
+    }) async {
+      repository
+        ..room = Success(roomFixture(pairGame: pairGame, partnerLeft: partnerLeft))
+        ..messages = Success(MessagePage(messages: messages, hasMore: false))
+        ..pairGameQuestions = const Success(questions);
+      final container = ProviderContainer(
+        overrides: [
+          chatRepositoryProvider.overrideWithValue(repository),
+          messageStreamProvider.overrideWithValue(stream),
+        ],
+      );
+      addTearDown(container.dispose);
+      final router = GoRouter(
+        initialLocation: '${AppRoutes.chatRoom}/m1',
+        routes: [
+          GoRoute(
+            path: '${AppRoutes.chatRoom}/:matchId',
+            builder: (context, state) => ChatRoomScreen(matchId: state.pathParameters['matchId']!),
+          ),
+          GoRoute(
+            path: '${AppRoutes.chatRoom}/:matchId${AppRoutes.pairGame}',
+            builder: (context, state) =>
+                PairGamePlayScreen(matchId: state.pathParameters['matchId']!, partnerNickname: state.extra! as String),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    Finder gameButton() => find.descendant(of: find.byType(ChatInputBar), matching: find.byIcon(AppIcons.game));
+
+    group('안내 줄 FCIAd', () {
+      testWidgets('메시지 2개 · 게임 없음 → 입력창 바로 위에 보인다', (tester) async {
+        await pumpRouted(tester, messages: chat(2));
+
+        expect(find.byType(PairGameNudge), findsOneWidget);
+        expect(tester.getRect(find.byType(PairGameNudge)).bottom, tester.getRect(find.byType(ChatInputBar)).top);
+      });
+
+      testWidgets('메시지 3개 → 없다', (tester) async {
+        await pumpRouted(tester, messages: chat(3));
+
+        expect(find.byType(PairGameNudge), findsNothing);
+      });
+
+      testWidgets('게임이 있으면 → 없다', (tester) async {
+        await pumpRouted(tester, messages: [gameLine(MessageKind.pairGame, startLine)], pairGame: game(PairGameStatus.myTurn));
+
+        expect(find.byType(PairGameNudge), findsNothing);
+      });
+
+      testWidgets('누르면 게임 버튼과 같다 — 시트', (tester) async {
+        await pumpRouted(tester);
+
+        await tester.tap(find.byType(PairGameNudge));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(PairGameSheet), findsOneWidget);
+      });
+    });
+
+    testWidgets('입력창 맨 앞에 게임 버튼이 있다', (tester) async {
+      await pumpRouted(tester);
+
+      expect(gameButton(), findsOneWidget);
+    });
+
+    testWidgets('상대가 나간 방(입력창 잠김)에는 게임 버튼도 안내 줄도 없다', (tester) async {
+      await pumpRouted(tester, partnerLeft: true);
+
+      expect(find.byIcon(AppIcons.game), findsNothing);
+      expect(find.byType(PairGameNudge), findsNothing);
+    });
+
+    testWidgets('방에 들어오기만 해서는 시트가 뜨지 않는다', (tester) async {
+      await pumpRouted(tester);
+
+      expect(find.byType(PairGameSheet), findsNothing);
+    });
+
+    testWidgets('게임 없음 → 게임 버튼 → 시트(「시작하기」 · 「다음에 할게요」) → 시작하기 → 문제 화면', (tester) async {
+      await pumpRouted(tester);
+
+      await tester.tap(gameButton());
+      await tester.pumpAndSettle();
+      expect(find.byType(PairGameSheet), findsOneWidget);
+      expect(find.text('시작하기'), findsOneWidget);
+      expect(find.text('다음에 할게요'), findsOneWidget);
+
+      await tester.tap(find.text('시작하기'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PairGameSheet), findsNothing);
+      expect(find.byType(PairGamePlayScreen), findsOneWidget);
+      expect(find.text('밥 vs 카페'), findsOneWidget);
+      expect(find.text('여우비 님도 같은 질문에 답해요.\n둘 다 끝나면 같은 답만 모아 보여 드려요.'), findsOneWidget);
+    });
+
+    testWidgets('myTurn → 게임 버튼 → 시트 없이 바로 문제 화면', (tester) async {
+      await pumpRouted(tester, messages: [gameLine(MessageKind.pairGame, startLine)], pairGame: game(PairGameStatus.myTurn));
+
+      await tester.tap(gameButton());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PairGameSheet), findsNothing);
+      expect(find.byType(PairGamePlayScreen), findsOneWidget);
+    });
+
+    testWidgets('이미 끝난 방(31-④) → 게임 버튼은 시트도 문제 화면도 열지 않는다(결과 카드로 스크롤)', (tester) async {
+      await pumpRouted(
+        tester,
+        messages: [gameLine(MessageKind.pairGame, startLine), gameLine(MessageKind.pairGameResult, resultLine, minute: 40)],
+        pairGame: game(
+          PairGameStatus.finished,
+          result: const PairGameResult(sameCount: 0, same: [], myHearts: 5),
+        ),
+      );
+
+      await tester.tap(gameButton());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PairGameSheet), findsNothing);
+      expect(find.byType(PairGamePlayScreen), findsNothing);
+      expect(find.byType(PairGameResultCard).hitTestable(), findsOneWidget);
+    });
+
+    group('방 안 카드(시작 줄 자리)', () {
+      testWidgets('waitingPartner(내가 시작) → 시작 줄 + 「기다리는 중」 카드, 카드는 방 가운데', (tester) async {
+        await pumpRouted(tester, messages: [gameLine(MessageKind.pairGame, startLine)], pairGame: game(PairGameStatus.waitingPartner));
+
+        expect(find.text(startLine), findsOneWidget);
+        expect(find.byType(PairGameWaitingCard), findsOneWidget);
+        expect(tester.getCenter(find.byType(PairGameWaitingCard)).dx, moreOrLessEquals(400, epsilon: 0.5));
+        // pen Messages 간격 12: 시작 줄 → 카드.
+        expect(
+          tester.getRect(find.byType(PairGameWaitingCard)).top - tester.getRect(find.byType(SystemMessage)).bottom,
+          12,
+        );
+      });
+
+      testWidgets('myTurn → 「나도 하기」 카드, 누르면 문제 화면', (tester) async {
+        await pumpRouted(tester, messages: [gameLine(MessageKind.pairGame, startLine)], pairGame: game(PairGameStatus.myTurn));
+
+        expect(find.byType(PairGameJoinCard), findsOneWidget);
+        await tester.tap(find.text('나도 하기'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(PairGamePlayScreen), findsOneWidget);
+      });
+
+      testWidgets('closed → 닫힘 카드', (tester) async {
+        await pumpRouted(tester, messages: [gameLine(MessageKind.pairGame, startLine)], pairGame: game(PairGameStatus.closed));
+
+        expect(find.byType(PairGameClosedCard), findsOneWidget);
+        expect(find.text('시간이 지나 사라졌어요'), findsOneWidget);
+      });
+
+      testWidgets('게임 상태를 아직 모르면(머리말이 옛것) 시작 줄 글자만', (tester) async {
+        await pumpRouted(tester, messages: [gameLine(MessageKind.pairGame, startLine)]);
+
+        expect(find.text(startLine), findsOneWidget);
+        expect(find.byType(PairGameWaitingCard), findsNothing);
+        expect(find.byType(PairGameJoinCard), findsNothing);
+      });
+    });
+
+    testWidgets('finished → 시작 줄 자리는 「결과는 아래에 있어요」(31-⑦), 결과 줄 자리에 결과 카드(같은 답 줄 = same 길이)', (tester) async {
+      await pumpRouted(
+        tester,
+        messages: [
+          gameLine(MessageKind.pairGame, startLine),
+          ...chat(2),
+          gameLine(MessageKind.pairGameResult, resultLine, minute: 50),
+        ],
+        pairGame: game(
+          PairGameStatus.finished,
+          result: const PairGameResult(
+            sameCount: 2,
+            same: [
+              PairGameSame(questionId: 301, optionA: '바다', optionB: '산', choice: 'a'),
+              PairGameSame(questionId: 201, optionA: '부먹', optionB: '찍먹', choice: 'b'),
+            ],
+            myHearts: 0,
+          ),
+        ),
+      );
+
+      expect(find.text(startLine), findsNothing);
+      expect(find.text(resultLine), findsNothing);
+      expect(find.text('결과는 아래에 있어요'), findsOneWidget);
+      expect(find.byType(PairGameResultCard), findsOneWidget);
+      expect(find.byType(PairGameSameRow), findsNWidgets(2));
+      expect(find.text('다른 답 3개는 대화로 물어보세요'), findsOneWidget);
+      // 내 하트 0 → 하트 줄 없음.
+      expect(find.text('하트 5개를 받았어요'), findsNothing);
+      // 결과 카드는 결과 줄 자리 — 대화 두 줄보다 아래다(대화 줄은 화면 위 밖에 만들어져 있다).
+      expect(
+        tester.getRect(find.byType(PairGameResultCard)).top,
+        greaterThan(tester.getRect(find.text('대화 1', skipOffstage: false)).bottom),
+      );
+    });
+
+    testWidgets('문제를 다 고르면 채팅방으로 돌아와 방을 한 번 다시 읽는다', (tester) async {
+      repository.pairGameSubmitResult = Success(game(PairGameStatus.waitingPartner));
+      await pumpRouted(tester);
+      await tester.tap(gameButton());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('시작하기'));
+      await tester.pumpAndSettle();
+      final before = repository.roomFetchCount;
+
+      for (final option in ['카페', '찍먹', '바다', '저녁형', '조용히']) {
+        await tester.tap(find.text(option));
+        await tester.pump();
+        await tester.tap(find.byType(AppButton));
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.byType(PairGamePlayScreen), findsNothing);
+      expect(find.byType(ChatRoomScreen), findsOneWidget);
+      expect(repository.pairGameSubmits, hasLength(1));
+      expect(repository.roomFetchCount - before, 1);
+    });
+
+    testWidgets('start race shows join card — 저장소 409(상대가 먼저) → 방 다시 읽기 1번 → 「나도 하기」 카드', (tester) async {
+      // 상대 시작 줄은 이미 목록에 있지만 머리말은 아직 게임을 모른다(거의 동시에 시작).
+      repository.pairGameSubmitResult = const FailureResult(ServerRejectedFailure('상대가 먼저 시작했어요'));
+      await pumpRouted(tester, messages: [gameLine(MessageKind.pairGame, startLine)]);
+      await tester.tap(gameButton());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('시작하기'));
+      await tester.pumpAndSettle();
+      repository.room = Success(roomFixture(pairGame: game(PairGameStatus.myTurn)));
+      final before = repository.roomFetchCount;
+
+      for (final option in ['카페', '찍먹', '바다', '저녁형', '조용히']) {
+        await tester.tap(find.text(option));
+        await tester.pump();
+        await tester.tap(find.byType(AppButton));
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.byType(PairGamePlayScreen), findsNothing);
+      expect(repository.roomFetchCount - before, 1);
+      expect(find.byType(PairGameJoinCard), findsOneWidget);
+      expect(find.text('나도 하기'), findsOneWidget);
+    });
+
+    testWidgets('문제 화면에서 중간에 뒤로 오면 방을 다시 읽지 않는다(저장된 것이 없다)', (tester) async {
+      await pumpRouted(tester);
+      await tester.tap(gameButton());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('시작하기'));
+      await tester.pumpAndSettle();
+      final before = repository.roomFetchCount;
+
+      await tester.tap(find.byTooltip('뒤로'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PairGamePlayScreen), findsNothing);
+      expect(repository.pairGameSubmits, isEmpty);
+      expect(repository.roomFetchCount, before);
+    });
   });
 }
