@@ -7,11 +7,12 @@ import 'package:campus_mate_admin/gate/gate_controller.dart';
 import 'package:campus_mate_admin/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// 결제 조회 화면의 읽기 다섯 가지(이번 달 매출 · 30일 일 매출 · 최근 결제 · 못 거둔 목록 · 환불이 잦은 계정)
+/// 결제 조회 화면의 읽기 여섯 가지(이번 달 매출 · 30일 일 매출 · 달별 매출 · 최근 결제 · 못 거둔 목록 · 환불이 잦은 계정)
 class BillingOverview {
   const BillingOverview({
     required this.summary,
     required this.days,
+    required this.months,
     required this.recent,
     required this.shortfall,
     required this.returned,
@@ -22,6 +23,9 @@ class BillingOverview {
 
   final BillingSummary summary;
   final List<DailyRevenue> days;
+
+  /// 달별 매출, 오래된 순(서버 순서)
+  final List<MonthlyRevenue> months;
   final ListPage<BillingOrder> recent;
   final ListPage<ShortfallRow> shortfall;
   final ListPage<ReturnedAccountRow> returned;
@@ -35,6 +39,7 @@ class BillingOverview {
     return BillingOverview(
       summary: summary,
       days: days,
+      months: months,
       recent: recent ?? this.recent,
       shortfall: shortfall ?? this.shortfall,
       returned: returned ?? this.returned,
@@ -45,7 +50,7 @@ class BillingOverview {
   }
 }
 
-/// A8 첫 화면. 화면에 들어올 때마다 새로 받는다. 한 가지라도 못 받으면 오류 한 가지로 다룬다(다시 시도 한 번으로 다섯 다).
+/// A8 첫 화면. 화면에 들어올 때마다 새로 받는다. 한 가지라도 못 받으면 오류 한 가지로 다룬다(다시 시도 한 번으로 여섯 다).
 final billingOverviewProvider = NotifierProvider.autoDispose<BillingOverviewController, AsyncValue<BillingOverview>>(
   BillingOverviewController.new,
 );
@@ -77,6 +82,7 @@ class BillingOverviewController extends Notifier<AsyncValue<BillingOverview>> {
         _api.billingShortfall(),
         _api.billingReturnedAccounts(),
         _api.billingRecent(),
+        _api.billingMonthly(),
       ]);
       overview = BillingOverview(
         summary: parts[0] as BillingSummary,
@@ -84,6 +90,7 @@ class BillingOverviewController extends Notifier<AsyncValue<BillingOverview>> {
         shortfall: parts[2] as ListPage<ShortfallRow>,
         returned: parts[3] as ListPage<ReturnedAccountRow>,
         recent: parts[4] as ListPage<BillingOrder>,
+        months: parts[5] as List<MonthlyRevenue>,
       );
     } on AdminApiFailure catch (failure) {
       if (!_isLatest(request)) return;

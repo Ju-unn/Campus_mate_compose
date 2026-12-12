@@ -5,6 +5,7 @@ import 'package:campus_mate_admin/app.dart';
 import 'package:campus_mate_admin/auth/admin_auth.dart';
 import 'package:campus_mate_admin/billing/billing_controller.dart';
 import 'package:campus_mate_admin/billing/revenue_chart.dart';
+import 'package:campus_mate_admin/providers.dart';
 import 'package:campus_mate_admin/theme/admin_colors.dart';
 import 'package:campus_mate_admin/widgets/admin_button.dart';
 import 'package:campus_mate_admin/widgets/admin_loader.dart';
@@ -23,6 +24,10 @@ import '../helpers/user_fakes.dart';
 void main() {
   const aal2 = MfaState(aal2: true, factorId: 'f');
   const orderNo = 'GPA.1111-2222-3333-44444';
+  // 그래프 카드 아래 달별 매출 카드(28-C, 기본 가짜 3달 = 310) + 사이 20 — 그 아래 것들은 이만큼 내려간다
+  const monthly = 310.0 + 20;
+  // 2026-12-12 15:00 KST
+  final now = DateTime.utc(2026, 12, 12, 6);
 
   setUpAll(() async {
     final loader = FontLoader('Pretendard');
@@ -34,7 +39,14 @@ void main() {
 
   Future<FakeUserServer> openBilling(WidgetTester tester, {FakeUserServer? server, bool settle = true}) async {
     final fake = server ?? FakeUserServer();
-    await pumpAdminApp(tester, auth: FakeAdminAuth(mfa: aal2), api: fake.api(), initialPath: '/billing', settle: settle);
+    await pumpAdminApp(
+      tester,
+      auth: FakeAdminAuth(mfa: aal2),
+      api: fake.api(),
+      initialPath: '/billing',
+      settle: settle,
+      overrides: [clockProvider.overrideWithValue(() => now)],
+    );
     return fake;
   }
 
@@ -123,6 +135,63 @@ void main() {
       expect((tester.widget<Container>(key('chart-legend-swatch')).decoration! as BoxDecoration).color, AdminColors.chartRevenue);
     });
 
+    testWidgets('달별 매출 카드(fWGAz): 그래프 카드 아래 20 · (272,598) 1136×310 — web-surface · web-outline 1 · 모서리 14 · 안쪽 24', (tester) async {
+      await openBilling(tester);
+
+      final card = key('monthly-card');
+      expect(tester.getRect(card), const Rect.fromLTWH(272, 598, 1136, 310));
+      final box = tester.widget<Container>(card);
+      expect((box.decoration! as BoxDecoration).color, AdminColors.surface);
+      expect((box.decoration! as BoxDecoration).borderRadius, BorderRadius.circular(14));
+      expect((box.foregroundDecoration! as BoxDecoration).border, Border.all(color: AdminColors.outline));
+      final title = find.text('달별 매출 (원)');
+      expect(tester.getTopLeft(title), const Offset(296, 622));
+      expect((styleOf(tester, title).fontSize, styleOf(tester, title).fontWeight, styleOf(tester, title).color), (16, FontWeight.w700, AdminColors.ink));
+      final hint = find.text('수수료 전 · 테스트 결제 · 수동 지급 제외 · 한국 시간 기준');
+      expect(tester.getTopLeft(hint), const Offset(296, 656));
+      expect((styleOf(tester, hint).fontSize, styleOf(tester, hint).fontWeight, styleOf(tester, hint).color), (12, FontWeight.w400, AdminColors.muted));
+      expect(tester.getRect(key('monthly-table')), const Rect.fromLTWH(296, 684, 1088, 200));
+    });
+
+    testWidgets('달별 매출 표(N5pP6) 열: 달(남는 폭 388) · 합계 160 · 구글 금액 160 · 구글 건수 110 · 애플 금액 160 · 애플 건수 110', (tester) async {
+      await openBilling(tester);
+
+      final table = key('monthly-table');
+      const heads = ['달', '합계', '구글 금액', '구글 건수', '애플 금액', '애플 건수'];
+      const lefts = [312.0, 700.0, 860.0, 1020.0, 1130.0, 1290.0];
+      for (final (i, head) in heads.indexed) {
+        expect(tester.getRect(find.descendant(of: table, matching: find.text(head))).left, lefts[i], reason: head);
+      }
+    });
+
+    testWidgets('달별 매출 줄은 최근 달이 위(서버는 오래된 순) — 이번 달 "(12일까지)", 결제 없는 달은 "—", 칸 14 web-ink', (tester) async {
+      await openBilling(tester);
+
+      final rows = [key('monthly-row-2026-12'), key('monthly-row-2026-11'), key('monthly-row-2026-10')];
+      expect([for (final r in rows) tester.getTopLeft(r).dy], [728.0, 780.0, 832.0]);
+      for (final text in ['2026-12 (12일까지)', '48,900', '11,400', '2', '37,500', '8']) {
+        expect(find.descendant(of: rows[0], matching: find.text(text)), findsOneWidget, reason: text);
+      }
+      for (final text in ['2026-11', '146,700', '89,400', '10', '57,300', '11']) {
+        expect(find.descendant(of: rows[1], matching: find.text(text)), findsOneWidget, reason: text);
+      }
+      expect(find.descendant(of: rows[2], matching: find.text('—')), findsNWidgets(5));
+      final cell = find.descendant(of: rows[1], matching: find.text('146,700'));
+      expect((styleOf(tester, cell).fontSize, styleOf(tester, cell).color), (14, AdminColors.ink));
+    });
+
+    testWidgets('달별 매출을 못 받으면 다른 읽기와 같이 화면 오류 한 가지 — [다시 시도]', (tester) async {
+      final server = FakeUserServer()..monthlyFailure = 500;
+      await openBilling(tester, server: server);
+
+      expect(find.text('결제 정보를 불러오지 못했어요'), findsOneWidget);
+      expect(key('monthly-card'), findsNothing);
+      server.monthlyFailure = null;
+      await tester.tap(button('다시 시도'));
+      await tester.pumpAndSettle();
+      expect(key('monthly-card'), findsOneWidget);
+    });
+
     testWidgets('조회 전에는 주문 결과 카드가 없고, 못 거둔 표 제목은 최근 결제 쪽 줄 아래 20, 표는 그 아래 20', (tester) async {
       await openBilling(tester);
 
@@ -164,18 +233,18 @@ void main() {
   group('최근 결제(사용자 요청 11-23 — pen 시안 없음, 못 거둔 표와 같은 모양)', () {
     const uuid = '22222222-2222-4222-8222-222222222222';
 
-    testWidgets('그래프 아래 20(y598)에 제목 16/700, 그 아래 20 에 표 — 열 7개(시각 · 닉네임 · UUID · 상품 · 스토어 · 금액 · 상태)', (tester) async {
+    testWidgets('달별 매출 카드 아래 20에 제목 16/700, 그 아래 20 에 표 — 열 7개(시각 · 닉네임 · UUID · 상품 · 스토어 · 금액 · 상태)', (tester) async {
       await openBilling(tester);
 
       final title = find.text('최근 결제 (시험 결제 제외)');
-      expect(tester.getTopLeft(title), const Offset(272, 598));
+      expect(tester.getTopLeft(title), const Offset(272, 598 + monthly));
       expect((styleOf(tester, title).fontSize, styleOf(tester, title).fontWeight, styleOf(tester, title).color), (16, FontWeight.w700, AdminColors.ink));
       final table = key('recent-table');
-      expect(tester.getRect(table), const Rect.fromLTWH(272, 640, 1136, 44 + 52 * 2));
+      expect(tester.getRect(table), const Rect.fromLTWH(272, 640 + monthly, 1136, 44 + 52 * 2));
       for (final head in ['시각', '닉네임', 'UUID', '상품', '스토어', '금액', '상태']) {
         expect(find.descendant(of: table, matching: find.text(head)), findsOneWidget, reason: head);
       }
-      expect(tester.getTopLeft(key('recent-pager')).dy, 640 + 148 + 20);
+      expect(tester.getTopLeft(key('recent-pager')).dy, 640 + monthly + 148 + 20);
     });
 
     testWidgets('한 줄: 한국 시각 · 닉네임 · UUID 전체 · 상품 · 스토어 · 금액 · 상태 배지(서버 순서 그대로)', (tester) async {
@@ -345,19 +414,19 @@ void main() {
   });
 
   group('주문 · 거래 번호 조회(KF9lR)', () {
-    testWidgets('환불된 구매: 카드 (272,598) · 안쪽 24 · 칸 6개 가로 32 — 이름 12/600 web-muted → 6 → 값 16/700, 상태 "환불됨" danger 배지', (tester) async {
+    testWidgets('환불된 구매: 카드 (272, 598 + 달별 매출) · 안쪽 24 · 칸 6개 가로 32 — 이름 12/600 web-muted → 6 → 값 16/700, 상태 "환불됨" danger 배지', (tester) async {
       await openBilling(tester);
 
       await search(tester, orderNo);
 
       final card = key('order-result');
       // 높이 96(pen) + 구매자 줄(16 + 44) — 누가 결제했는지(사용자 요청 11-23)
-      expect(tester.getRect(card), const Rect.fromLTWH(272, 598, 1136, 96 + 16 + 44));
+      expect(tester.getRect(card), const Rect.fromLTWH(272, 598 + monthly, 1136, 96 + 16 + 44));
       final names = ['상품', '스토어', '상태', '지급 하트', '회수한 하트', '시각'];
       var previousRight = 0.0;
       for (final name in names) {
         final label = find.descendant(of: card, matching: find.text(name));
-        expect(tester.getTopLeft(label).dy, 622, reason: name);
+        expect(tester.getTopLeft(label).dy, 622 + monthly, reason: name);
         expect((styleOf(tester, label).fontSize, styleOf(tester, label).fontWeight, styleOf(tester, label).color), (12, FontWeight.w600, AdminColors.muted));
         if (name == '상품') expect(tester.getTopLeft(label).dx, 296);
         previousRight = tester.getRect(label).left;
@@ -367,7 +436,7 @@ void main() {
         final text = find.descendant(of: card, matching: find.text(value));
         expect(text, findsOneWidget, reason: value);
         expect((styleOf(tester, text).fontSize, styleOf(tester, text).fontWeight, styleOf(tester, text).color), (16, FontWeight.w700, AdminColors.ink));
-        expect(tester.getTopLeft(text).dy, closeTo(644, 1));
+        expect(tester.getTopLeft(text).dy, closeTo(644 + monthly, 1));
       }
       final badge = tester.widget<StatusBadge>(find.descendant(of: card, matching: find.byType(StatusBadge)));
       expect((badge.label, badge.tone), ('환불됨', StatusTone.danger));
@@ -375,7 +444,7 @@ void main() {
       final cell1Right = tester.getRect(find.descendant(of: card, matching: find.text('하트 100개'))).right;
       expect(tester.getRect(find.descendant(of: card, matching: find.text('스토어'))).left - cell1Right, closeTo(32, 6));
       // 최근 결제 제목은 결과 카드 아래 20
-      expect(tester.getTopLeft(find.text('최근 결제 (시험 결제 제외)')).dy, 598 + 156 + 20);
+      expect(tester.getTopLeft(find.text('최근 결제 (시험 결제 제외)')).dy, 598 + monthly + 156 + 20);
     });
 
     testWidgets('결과 카드 둘째 줄: 구매자 닉네임 · UUID(고를 수 있는 글자), 지워진 계정이면 둘 다 "—"', (tester) async {
@@ -386,7 +455,7 @@ void main() {
 
       final card = key('order-result');
       final buyer = find.descendant(of: card, matching: find.text('구매자'));
-      expect(tester.getTopLeft(buyer), const Offset(296, 622 + 48 + 16)); // 첫 줄(배지 칸 48) → 16 → 둘째 줄
+      expect(tester.getTopLeft(buyer), const Offset(296, 622 + monthly + 48 + 16)); // 첫 줄(배지 칸 48) → 16 → 둘째 줄
       expect(find.descendant(of: card, matching: find.text('순대국')), findsOneWidget);
       expect(tester.widget<SelectableText>(find.descendant(of: card, matching: find.byType(SelectableText))).data, '33333333-3333-4333-8333-333333333333');
 
@@ -424,11 +493,11 @@ void main() {
       await search(tester, 'GPA.0000');
 
       final card = key('order-result');
-      expect(tester.getRect(card), const Rect.fromLTWH(272, 598, 1136, 67));
+      expect(tester.getRect(card), const Rect.fromLTWH(272, 598 + monthly, 1136, 67));
       final text = find.text('그 번호로 찾은 구매가 없어요');
-      expect(tester.getTopLeft(text), const Offset(296, 622));
+      expect(tester.getTopLeft(text), const Offset(296, 622 + monthly));
       expect((styleOf(tester, text).fontSize, styleOf(tester, text).color), (14, AdminColors.muted));
-      expect(tester.getTopLeft(find.text('최근 결제 (시험 결제 제외)')).dy, 685);
+      expect(tester.getTopLeft(find.text('최근 결제 (시험 결제 제외)')).dy, 685 + monthly);
     });
 
     testWidgets('번호 모양이 틀리면(422) 오류 줄, 서버 오류면 일반 오류 줄 — 같은 카드 안', (tester) async {
