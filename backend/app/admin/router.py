@@ -8,6 +8,7 @@ from app.admin.graduate_review import router as graduate_review_router
 from app.admin.health import router as health_router
 from app.admin.heart_task_review import router as heart_task_review_router
 from app.admin.inquiry_review import router as inquiry_review_router
+from app.admin.leave_reasons import router as leave_reasons_router
 from app.admin.matching import router as matching_router
 from app.admin.moderation import router as moderation_router
 from app.admin.notices import router as notices_router
@@ -33,6 +34,7 @@ router.include_router(matching_router)
 router.include_router(inquiry_review_router)
 router.include_router(server_status_router)
 router.include_router(notices_router)
+router.include_router(leave_reasons_router)
 
 
 @router.get("/me")
