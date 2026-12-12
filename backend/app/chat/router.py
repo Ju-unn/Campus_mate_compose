@@ -1,4 +1,6 @@
+import random
 from datetime import datetime, timedelta
+from typing import Annotated, Literal
 from uuid import UUID
 
 import httpx
@@ -7,7 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.cards.push import FcmSender, notify
 from app.cards.repository import CardRepository
-from app.chat import gate
+from app.chat import gate, pair_game
 from app.chat.realtime import Broadcaster
 from app.chat.repository import MESSAGE_MAX_LENGTH, MESSAGE_PAGE_SIZE, ChatRepository
 from app.core import errors
@@ -217,6 +219,8 @@ async def get_chat_room(match_id: str, wiring: _Wiring = Depends(_wire)) -> dict
     # 차단은 차단한 쪽의 left_at 이라 나가기와 같은 판정(is_gone)을 탄다 — 응답으로 둘이 갈리지 않는다(설계 §7.2).
     if match["trust_passed_at"] and not gate.is_gone(partner):
         room.update(await revealed_contact(wiring.repo, wiring.photos, partner["profile_id"]))
+    # 우리 통할까?(설계 2026-12-12 §5). 판이 없으면 null.
+    room["pair_game"] = await pair_game.room_state(wiring.repo, match, mine, partner, now, wiring.profile_id)
     return room
 
 
@@ -375,3 +379,77 @@ async def accept_trust_gate(match_id: str, wiring: _Wiring = Depends(_wire)) -> 
                      "카카오톡 아이디를 주고받았어요", f"{other} 님의 프로필이 공개됐어요",
                      {"route": "chat", "match_id": str(match_id)}, now=now, defer=defer)
     return {"passed": True, "kakao_id": await wiring.repo.fetch_kakao_id(partner["profile_id"])}
+
+
+class PairGameAnswers(BaseModel):
+    """질문 5개와 고른 답 5개(같은 순서). 질문은 GET …/pair-game/questions 가 준 그대로다."""
+    # 질문 id 는 smallint(주제 × 100 + 순번) — 밖의 수가 DB 에 닿으면 500 이라 문 앞에서 막는다.
+    question_ids: list[Annotated[int, Field(ge=1, le=32767)]] = Field(min_length=5, max_length=5)
+    choices: list[Literal["a", "b"]] = Field(min_length=5, max_length=5)
+
+
+async def _writable_room(wiring: _Wiring, match_id: str) -> tuple[dict, dict, dict]:
+    """(방, 내 행, 상대 행). 글을 남길 수 없는 방이면 보내기와 같은 404 · 409 로 막는다."""
+    match = await wiring.repo.fetch_match(match_id, wiring.profile_id)
+    if match is None:
+        raise HTTPException(status_code=404, detail=errors.CHAT_NOT_FOUND)
+    mine, partner = _sides(match, wiring.profile_id)
+    _guard_writable(match, mine, partner)
+    return match, mine, partner
+
+
+@router.get("/chat/matches/{match_id}/pair-game/questions")
+async def get_pair_game_questions(match_id: str, wiring: _Wiring = Depends(_wire)) -> dict:
+    """시작 전이면 이번 판 질문 5개를 고른다 — **아무것도 저장하지 않는다**(고르다 나가면 게임은 생기지 않는다, 규칙 3).
+    이미 판이 있으면 그 판의 5개.
+
+    새로 시작할 때만 이번 주 시작 3번을 먼저 본다 — 5개를 다 고른 뒤에야 막히지 않게(12-12 사용자 결정).
+    판이 있으면(「나도 하기」) 막지 않는다. 두 방 동시 시작은 POST 의 DB 검사가 한 번 더 막는다."""
+    _, _, partner = await _writable_room(wiring, match_id)
+    game = await wiring.repo.fetch_pair_game(match_id)
+    if game:
+        ids = game["question_ids"]
+        rows = await wiring.repo.fetch_pair_game_questions(ids)
+    else:
+        starts = await wiring.repo.count_pair_game_starts(wiring.profile_id, pair_game.week_start(wiring.now),
+                                                          pair_game.WEEKLY_STARTS)
+        if starts >= pair_game.WEEKLY_STARTS:
+            raise HTTPException(status_code=409, detail=errors.PAIR_GAME_WEEKLY_LIMIT)
+        rows = await wiring.repo.fetch_pair_game_questions()
+        by_topic = {topic: [row["id"] for row in rows if row["topic"] == topic] for topic in pair_game.TOPICS}
+        seen = await wiring.repo.fetch_pair_game_seen([wiring.profile_id, partner["profile_id"]])
+        ids = pair_game.pick_questions(by_topic, seen, random.Random())
+    by_id = {row["id"]: row for row in rows}
+    return {"questions": [{key: by_id[q][key] for key in ("id", "topic", "option_a", "option_b")} for q in ids]}
+
+
+@router.post("/chat/matches/{match_id}/pair-game/answers")
+async def answer_pair_game(match_id: str, body: PairGameAnswers, wiring: _Wiring = Depends(_wire)) -> dict:
+    """판이 없으면 시작(규칙 3 · 4 · 7), 있으면 끝내기(규칙 5 · 6). 답한 뒤의 `pair_game` 을 돌려준다.
+
+    한 방 한 판 · 이미 답함 · 주간 한도 · 3일 닫힘은 DB 함수가 판단해 409 로 온다. 저장이 먼저고 푸시가 나중이다."""
+    match, mine, partner = await _writable_room(wiring, match_id)
+    game = await wiring.repo.fetch_pair_game(match_id)
+    # 푸시 글자의 내 닉네임은 저장 앞에서 읽는다(send_message 와 같은 이유 — 저장 뒤 실패면 앱이 다시 보낸다).
+    nickname = await wiring.repo.fetch_nickname(wiring.profile_id)
+    if game is None:
+        # 서버가 다시 고르지 않고 받은 5개를 쓰되, 주제마다 하나 · 지금 쓰는 질문인지는 본다.
+        rows = await wiring.repo.fetch_pair_game_questions(body.question_ids)
+        topics = {row["id"]: row["topic"] for row in rows if row["active"]}
+        if [topics.get(q) for q in body.question_ids] != list(pair_game.TOPICS):
+            raise HTTPException(status_code=422, detail=errors.INVALID_INPUT)
+        await wiring.repo.start_pair_game(match_id, wiring.profile_id, body.question_ids, body.choices, wiring.now)
+        push = pair_game.STARTED_BODY
+    else:
+        if body.question_ids != game["question_ids"]:
+            # 상대 판에 다른 질문 = 내가 고르는 사이 상대가 먼저 시작했다(거의 동시 시작과 같은 409 — 앱은 방을 다시 읽어 「나도 하기」로).
+            if game["started_by"] != wiring.profile_id:
+                raise HTTPException(status_code=409, detail=errors.PAIR_GAME_STARTED)
+            raise HTTPException(status_code=422, detail=errors.INVALID_INPUT)
+        await wiring.repo.finish_pair_game(game["id"], wiring.profile_id, body.choices, wiring.now)
+        push = pair_game.FINISHED_BODY
+    # 받는 사람은 늘 상대다 — 시작이면 아직 안 고른 사람, 끝이면 먼저 끝낸 사람. 방을 보고 있으면 보내지 않는다.
+    await _notify_message(wiring, partner, pair_game.PUSH_TITLE, push.format(nickname=nickname),
+                          match_id, wiring.now)
+    return {"pair_game": await pair_game.room_state(wiring.repo, match, mine, partner, wiring.now,
+                                                    wiring.profile_id)}

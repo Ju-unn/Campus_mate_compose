@@ -53,8 +53,8 @@ select has_index('public', 'purchases', 'purchases_profile_id_index', '사람별
 -- 2. enum ----------------------------------------------------------------------
 select enum_has_labels('public', 'heart_reason',
   array['purchase', 'referral', 'promo', 'free_task', 'poll_vote', 'extra_card', 'avatar_regen', 'refund', 'admin_adjust',
-        'first_purchase_bonus', 'fortune_cookie'],
-  'heart_reason 은 기존 9개 + first_purchase_bonus + fortune_cookie');
+        'first_purchase_bonus', 'fortune_cookie', 'pair_game'],
+  'heart_reason 은 기존 9개 + first_purchase_bonus + fortune_cookie + pair_game');
 select enum_has_labels('public', 'store_platform', array['play_store', 'app_store'], 'store_platform 은 play_store · app_store');
 select enum_has_labels('public', 'purchase_status', array['granted', 'refunded'], 'purchase_status 는 granted · refunded');
 

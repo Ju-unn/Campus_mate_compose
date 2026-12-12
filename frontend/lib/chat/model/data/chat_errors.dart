@@ -1,12 +1,16 @@
 import 'package:campus_mate/common/failure.dart';
 
-/// 서버가 409 로 돌려주는 채팅 쪽 문구(backend `app/core/errors.py` CHAT_CLOSED · CHAT_LEFT · TRUST_DEADLINE_PASSED · TRUST_ALREADY_ANSWERED).
+/// 서버가 409 로 돌려주는 채팅 쪽 문구(backend `app/core/errors.py` CHAT_CLOSED · CHAT_LEFT · TRUST_DEADLINE_PASSED · TRUST_ALREADY_ANSWERED · PAIR_GAME_STARTED · PAIR_GAME_WEEKLY_LIMIT · PAIR_GAME_CLOSED · PAIR_GAME_ALREADY_ANSWERED).
 /// 앱은 상태코드를 못 보고 문구만 받으므로, **동작이 달라져야 하는 것들만** 여기서 알아본다.
 // l10n-ignore-start(server-text): 서버 errors.py 문구와 글자까지 같아야 하는 비교 상수 — ARB 로 옮기면 분기가 조용히 죽는다
 const String _chatClosed = '종료된 대화예요';
 const String _chatLeft = '이미 나간 대화예요';
 const String _trustDeadlinePassed = '응답 기한이 지났어요';
 const String _trustAlreadyAnswered = '이미 수락했어요';
+const String _pairGameStarted = '상대가 먼저 시작했어요';
+const String _pairGameWeeklyLimit = '이번 주에는 3번 모두 시작했어요. 상대가 시작한 게임은 함께할 수 있어요';
+const String _pairGameClosed = '시간이 지나 사라진 게임이에요';
+const String _pairGameAlreadyAnswered = '이미 답을 골랐어요';
 // l10n-ignore-end
 
 bool _isServerText(Failure failure, String text) => failure is ServerRejectedFailure && failure.serverMessage == text;
@@ -24,3 +28,19 @@ bool isAlreadyLeft(Failure failure) => _isServerText(failure, _chatLeft);
 /// 수락을 두 번 보냈다. **이미 수락돼 있으면 원하던 결과가 이미 났다** —
 /// 오류로 띄우면 수락해 놓고 실패한 것처럼 보인다.
 bool isTrustAlreadyAnswered(Failure failure) => _isServerText(failure, _trustAlreadyAnswered);
+
+/// 우리 통할까? 둘이 거의 동시에 시작해 내 시작이 늦었다(PAIR_GAME_STARTED). **오류가 아니라 상대 게임에 낄 차례다** —
+/// 방을 다시 읽어 「나도 하기」로 간다. 내가 고른 5개는 버린다(설계 §5).
+bool isPairGameStarted(Failure failure) => _isServerText(failure, _pairGameStarted);
+
+/// 우리 통할까? 이번 주 시작 3번을 다 썼다(PAIR_GAME_WEEKLY_LIMIT, 「시작하기」 로 질문을 받을 때). **오류 화면이 아니라
+/// 시트 위 알림 한 번이다** — 상대가 시작한 게임에 「나도 하기」는 그대로 된다.
+bool isPairGameWeeklyLimit(Failure failure) => _isServerText(failure, _pairGameWeeklyLimit);
+
+/// 우리 통할까? 답을 보냈더니 그새 만료됐다(PAIR_GAME_CLOSED). 문제 화면에 남아 봐야 다시 보낼 수 없다 —
+/// 방을 다시 읽어 닫힌 카드로 간다.
+bool isPairGameClosed(Failure failure) => _isServerText(failure, _pairGameClosed);
+
+/// 우리 통할까? 이미 보낸 답이 있다(PAIR_GAME_ALREADY_ANSWERED, 다른 기기 · 재시도). **원하던 결과가 이미 났다** —
+/// 방을 다시 읽어 기다림 · 결과 카드로 간다.
+bool isPairGameAlreadyAnswered(Failure failure) => _isServerText(failure, _pairGameAlreadyAnswered);

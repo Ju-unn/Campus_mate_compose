@@ -1,4 +1,5 @@
 import 'package:campus_mate/chat/model/data/conversation.dart';
+import 'package:campus_mate/pair_game/model/data/pair_game_state.dart';
 
 /// 서버가 `prompt_at` 을 주지 않을 때(옛 서버)만 쓰는 리마인드 시점 — 옛 서버의 규칙과 같다.
 /// 리마인드가 오는 시점. **수락은 매칭 순간부터 할 수 있고**(결정 10) 이 시각은
@@ -124,6 +125,7 @@ class ChatRoom {
     this.myKakaoId,
     this.photoUrls = const [],
     this.partnerRead = const PartnerRead.unknown(),
+    this.pairGame,
   });
 
   final String matchId;
@@ -147,6 +149,9 @@ class ChatRoom {
   /// 사용자 채널의 `read` 이벤트로 바로 받고, 안전망으로 2초(채널이 안 붙었을 때) · 30초(붙었을 때)마다 메시지 1건 조회로
   /// 다시 받는다(머리말은 실사진 서명 URL 때문에 다시 읽지 않는다).
   final PartnerRead partnerRead;
+
+  /// 이 방의 우리 통할까? 한 판. 아직 없거나 키가 없는 옛 서버면 null.
+  final PairGameState? pairGame;
 
   /// 14f 시트가 뜨기 시작하는 시각. 서버 `gate.prompt_at`(사용자 확정 11-24 — 48시간째), 키가 없는 옛 서버는
   /// 옛 규칙 그대로 매칭 + [trustGateReminderAfter].
@@ -182,6 +187,10 @@ class ChatRoom {
       photoUrls:
           (json['photo_urls'] as List<dynamic>? ?? []).map((url) => url as String).toList(),
       partnerRead: PartnerRead.fromJson(json),
+      pairGame: switch (json['pair_game']) {
+        final Map<String, dynamic> game => PairGameState.fromJson(game),
+        _ => null,
+      },
     );
   }
 }

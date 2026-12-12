@@ -138,6 +138,9 @@ abstract final class AppIcons {
   static const IconData mapPin = LucideIcons.mapPin;
   /// 포춘쿠키 행운 칩 · 시간 (pen `o81sZ`)
   static const IconData alarmClock = LucideIcons.alarmClock;
+
+  /// 우리 통할까? 입력창 게임 버튼(pen bLB73 `Hk1cY`) · 안내 줄(pen FCIAd `BgMMN`)
+  static const IconData game = LucideIcons.gamepad2;
 }
 
 /// 3D 그림 아이콘 (2026-10-01 디자인 개편 — pen 라이브러리 `Z54et > fIXLw 3D Icon Library`, 괄호 안은 타일 id).
@@ -206,6 +209,8 @@ enum AppIcon3d {
   siren('ui-3d-siren'),
   /// 반짝임 `ulHL7`
   sparkles('ui-3d-sparkles'),
+  /// 반짝임 · 코랄(우리 통할까? 결과 카드) `dipJg`
+  sparklesCoral('ui-3d-sparkles-coral'),
   /// 태그 `aSyRM`
   tags('ui-3d-tags'),
   /// 약관 `vUQsU`
@@ -218,6 +223,8 @@ enum AppIcon3d {
   users('ui-3d-users'),
   /// 투표 `x5QLa`
   vote('ui-3d-vote'),
+  /// 투표 · 코랄(우리 통할까? 카드) `uAtCD` · `iS0oy`
+  voteCoral('ui-3d-vote-coral'),
   /// 대화 `Lua1H`
   chat('feature-icon-chat-3d-tight'),
   /// 홈 통계 · 가입(라이브러리 밖)

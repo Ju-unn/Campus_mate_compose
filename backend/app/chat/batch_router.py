@@ -8,6 +8,7 @@ from app.cards.push import FcmSender, notify, send_pending
 from app.cards.repository import CardRepository
 from app.chat import gate
 from app.chat.realtime import Broadcaster
+from app.chat.pair_game import run_pair_game_reminders
 from app.chat.repository import ChatRepository
 from app.core.batch_auth import verify_oidc_token
 from app.core.deps import get_client, get_settings
@@ -106,6 +107,12 @@ async def run_chat_gate(repo: ChatRepository, push_repo: CardRepository, sender:
                 last_called += 1 if sent else 0
             else:
                 reminded += 1 if sent else 0
+
+    # 우리 통할까? 24시간 알림도 이 매시 배치에 붙인다(새 스케줄러 없음). 실패해도 위 결과는 그대로다.
+    try:
+        await run_pair_game_reminders(repo, push_repo, sender, now)
+    except Exception:
+        logger.exception("우리 통할까? 알림 배치 실패")
 
     logger.info("매시 채팅 배치 열린 방=%s 건너뜀(나감·정지)=%s 도장=%s 닫음=%s 리마인드=%s 마지막알림=%s",
                 len(matches), gone, passed, closed, reminded, last_called)
