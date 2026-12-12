@@ -192,10 +192,13 @@ class UserSummary {
 
 /// 사용자 화면 위 합계(서버 `/admin/users/totals`) — 개수만. 키는 DB enum 값이고 고르기 전(null)은 "none".
 class UserTotals {
-  const UserTotals({required this.gender, required this.channels});
+  const UserTotals({required this.gender, required this.channels, this.withdrawn});
 
-  /// male · female · none
+  /// male · female · none — 탈퇴한 사람은 빠진다(옛 서버는 탈퇴도 섞어 센다)
   final Map<String, int> gender;
+
+  /// 탈퇴한 사람 수. 이 키가 없는 옛 서버면 null
+  final int? withdrawn;
 
   /// everytime · instagram · friend · community · other · none(서버가 보낸 차례 그대로)
   final Map<String, int> channels;
@@ -207,7 +210,12 @@ class UserTotals {
 
   static UserTotals fromJson(Object? json) {
     if (json case {'gender': final Map<String, Object?> gender, 'acquisition_channel': final Map<String, Object?> channels}) {
-      return UserTotals(gender: _counts(gender), channels: _counts(channels));
+      final withdrawn = switch (json['withdrawn']) {
+        null => null,
+        final int count => count,
+        _ => throw const FormatException('사용자 합계의 개수가 아니에요'),
+      };
+      return UserTotals(gender: _counts(gender), channels: _counts(channels), withdrawn: withdrawn);
     }
     throw const FormatException('사용자 합계의 모양이 아니에요');
   }

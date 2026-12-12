@@ -567,7 +567,7 @@ gcloud scheduler jobs create http campus-mate-cleanup \
 1. 디스코드 "무료 하트 인증 1건 (제출: `<id>`, 계정: `<profile_id>`, 항목: `everytime_post`)" 을 본다. 사진 · 경로 · 이름은 싣지 않는다.
 2. Supabase 대시보드 → Table editor → `heart_task_submissions` 에서 `id` 로 줄을 찾고, `storage_path` 로 Storage → `heart-task-proofs` 의 파일을 연다. **칸 이름은 `storage_paths`(경로 1~3개 배열)로 바뀌었다 — 대시보드로 열 때는 배열의 경로를 하나씩 연다. 운영 검수의 기본 길은 이제 관리자 웹의 인증샷 검수(사진 여러 장을 넘겨 본다)다.**
 3. **승인**: 그 줄의 `status` 를 `approved` 로 저장한다 — 하트는 DB 트리거가 한 번만 준다(`reward_hearts` 만큼, 사유 `free_task`).
-   **반려**: **"Edit row" 패널에서 `status` = `rejected` 와 `reject_reason`(`date_missing` · `not_verified` · `reused`) 을 한 번에 저장**한다 — 한 칸씩 저장하면 check 23514 로 막힌다.
+   **반려**: **"Edit row" 패널에서 `status` = `rejected` 와 `reject_reason`(`date_missing` · `not_verified` · `reused` · `open_chat_karrot`) 을 한 번에 저장**한다 — 한 칸씩 저장하면 check 23514 로 막힌다. (`open_chat_karrot` 은 2026-12-01 에 더했다 — 아래 "인증샷 반려 사유 오픈채팅 · 당근" 절.)
    Edit row 가 바꾸지 않은 칸(`created_at` 등)까지 다시 보내 `CM409` 로 막히면 SQL Editor 에서 한 줄로 한다:
 
 ```sql
@@ -1011,7 +1011,7 @@ gcloud run services update campus-mate-backend --project=<PROJECT_ID> --region=a
 | 로그 보관 | **30일** |
 | 졸업생 인증 | 스위치 켜짐 유지 |
 
-**서버 스케줄(Cloud Scheduler) 4개** — 전부 OIDC(§4-3):
+**서버 스케줄(Cloud Scheduler) 5개**(2026-12-01 개정: 다섯 번째 저녁 카드 광고를 더했다. 종전 서술: "4개") — 전부 OIDC(§4-3):
 
 | 일 | 경로 | 시각(Asia/Seoul) |
 | --- | --- | --- |
@@ -1019,6 +1019,9 @@ gcloud run services update campus-mate-backend --project=<PROJECT_ID> --region=a
 | 정리(탈퇴 · 미인증 계정 · 60일 지난 하트 인증샷 · 취향 단어 빈 칸 다시 채우기) | `/batch/cleanup` | 매일 04:00 |
 | 채팅 확인(신뢰 확인 게이트 · 알림 · 졸업생 정리) | `/batch/chat-gate` | 매시 정각 |
 | 환불 확인(구글 Voided Purchases) | `/batch/billing-voided` | 매시 30분 |
+| 카드 광고(저녁 6시 · 광고 수신 동의자만, 2026-12-01 신설) | `/batch/card-reminder` | 매일 18:00(재시도 0) |
+
+다섯 번째는 저녁 카드 광고 `campus-mate-card-reminder` → `/batch/card-reminder` 매일 18:00, 재시도 0 이다. **2026-12-01 사용자 「지금 만들기 (추천)」 로 만들었고(Asia/Seoul · 재시도 0), 첫 실행은 12-02 18:00 이다** — 「저녁 6시 카드 광고 푸시」 절. (종전 서술: "다섯 번째(아직 만들기 전, 사용자 허락 뒤): …")
 
 **환불 정책 A (남은 하트만 회수)** — `refund_store_purchase` 는 `min(잔액, 구매분 + 보너스)` 만 거두고, 모자란 수는 `purchases.clawed_back_hearts` 와 `shortfall` 로 남긴다(`docs/ERD.md` §6). 관리자 웹 결제 화면에 **"환불이 잦은 계정"** 표가 더해졌다 — 서버 `GET /admin/billing/frequent-returns`(경로에 `refund` 를 쓰지 않는다, e2e 금지어), DB 함수 `admin_billing_returned_accounts`(`20261019220000`). 서버 코드는 PR #622 로 main 에 들어왔고 `00091-rnc`(PR #626 이후 리비전)에 포함된다(main 순서에서 본 추정 — 리비전별 목록은 전달받지 못했다). 정책 B(다른 보상 방식)는 출시 후로 미뤘다.
 
@@ -1062,7 +1065,7 @@ gcloud run services update campus-mate-backend --project=<PROJECT_ID> --region=a
 | 항목 | 값 |
 | --- | --- |
 | 학번 규칙 | `POST /school-info` 가 `student_number` 가 `[0-9]{1,3}`(숫자 1~3자리)이 아니면 **422 + 문자열 `detail` "숫자를 입력해 주세요"** 를 돌려준다(`backend/app/core/errors.py` `STUDENT_NUMBER_INVALID`, `student_verification/schemas.py` `has_valid_student_number`, 라우터 `save_school_info`). 거절하는 것: 글자 · **전각 숫자**(`\d` 가 아니라 `[0-9]` 로 썼다) · 앞뒤 공백 · 4자리 이상. 순서는 정지 계정 거절 → 학교 메일 관문 → 이 검사 → 저장이다. 목록 모양 `detail`(pydantic `pattern`)로 걸지 않고 라우터에서 문자열로 거절하는 이유: 목록이면 앱이 "알 수 없는 오류" 를 띄운다. 문구는 **"숫자를 입력해 주세요" 한 문구**다(글자 · 4자리 이상도 같다). **기존 저장값은 그대로**(고치는 마이그레이션 없음). 앱은 문자열 `detail` 을 학번 칸 아래 오류 줄에 그대로 띄운다 |
-| 첫 카드 | `GET /cards/today` 가 응답을 만들기 전에 `issue_first_card`(`backend/app/cards/issuing.py`)를 부른다. **무료 카드(`source = 'daily'`)를 한 번도 못 받은 사람**(`CardRepository.has_had_daily_card` — 만료 · 결정 상관없이)에게 그 자리에서 한 장: 몫은 배치와 같고(`_issue_to_owner` — 유료 제안 확보 → 무료 상위 20~90% 구간에서 지급), 만료 = 다음 지급 시각(`ladder.next_issue_at`), **알림 없음**(화면을 이미 보고 있다). 자격은 `card_issue_owners()` 와 같다: `status = 'active'` · 매칭 쉼 아님 · 자동 가림 아님 · 학교 카드 오픈(`card_opens_at` 이 null 이거나 지남) · 벡터 있음 — **14일 접속 조건만 지금 열었으니 뺐다.** 지역 설정이 없으면 건너뛴다. **실패해도 오늘 탭은 200**(예외를 삼키고 `첫 카드 지급 실패 owner=<profile_id>` 로그만). 이유(사용자 결정 10-29): 목요일 가입자가 월요일 지급까지 100시간 넘게 빈 화면을 보다 떠난다(코드 주석) |
+| 첫 카드 | `GET /cards/today` 가 응답을 만들기 전에 `issue_first_card`(`backend/app/cards/issuing.py`)를 부른다. **무료 카드(`source = 'daily'`)를 한 번도 못 받은 사람**(`CardRepository.has_had_daily_card` — 만료 · 결정 상관없이)에게 그 자리에서 한 장: 몫은 배치와 같고(`_issue_to_owner` — 유료 제안 확보 → 무료 상위 20~90% 구간에서 지급), 만료 = 다음 지급 시각(`ladder.next_issue_at`), **알림 없음**(화면을 이미 보고 있다). 자격은 `card_issue_owners()` 와 같다: `status = 'active'` · 매칭 쉼 아님 · 자동 가림 아님 · 학교 카드 오픈(`card_opens_at` 이 null 이거나 지남) · 벡터 있음 — **30일 접속 조건(2026-12-01 개정, 종전 14일)만 지금 열었으니 뺐다.** 지역 설정이 없으면 건너뛴다. **실패해도 오늘 탭은 200**(예외를 삼키고 `첫 카드 지급 실패 owner=<profile_id>` 로그만). 이유(사용자 결정 10-29): 목요일 가입자가 월요일 지급까지 100시간 넘게 빈 화면을 보다 떠난다(코드 주석) |
 | 배치 | `issue_daily_cards` 가 **사람마다 지급 직전** `has_had_daily_card(since = 오늘 자정(KST))` 를 다시 본다 — 대상 목록을 배치 시작 때 한 번 읽어서, 그 뒤 앱이 첫 카드를 줬을 수 있다(카드 오픈일 07:00 에 겹친다). `insert_card` 의 **23505** 는 `DailyCardConflict` 로 읽어 **조용히 건너뛴다(`failed` 로 세지 않는다)**. 23505 만 본다 — FK 위반(23503, 상대가 그사이 지워짐)도 PostgREST 가 409 로 주지만 "이미 받았다" 가 아니므로 오류로 남는다 |
 | 운영 DB | 마이그레이션 `20261029090000_daily_cards_one_free_per_day.sql` — `create unique index daily_cards_one_free_per_day on public.daily_cards (owner_id, ((issued_at at time zone 'Asia/Seoul')::date)) where source = 'daily'`. **무료 카드는 한 사람에게 서울 날짜당 한 장**, 산 카드(`purchased`)는 규칙 밖. 표 · 열 변경 없음(인덱스 하나). **만료 시각(`expires_at`)을 키로 쓰지 않은 이유**: 주 중에 사다리가 오르면(주 1회 → 주 2회) 월요일 카드와 목요일 카드의 만료가 같은 다음 월요일이 되어, 월요일 카드를 이미 정한 사람의 목요일 정상 카드가 막힌다(검토 권고). 2026-10-29 운영 적용 — 적용 전 같은 사람 · 같은 서울 날짜 무료 카드 2장 이상 **0건**을 읽어 확인했고(파일 머리말에도 있다), 적용 뒤 **unique · valid** 를 확인했다. `docs/ERD.md` §4 · `docs/ERD_DECISIONS.md` §11-34 |
 | 시험 | pgTAP `supabase/tests/daily_card_one_per_cycle_test.sql`(파일 이름의 `one_per_cycle` 은 주기 기준이던 첫 안의 이름이 남은 것으로 보인다 — 추정). pytest: `backend/tests/cards/test_issuing.py` · `test_card_repository.py` · `test_paid_card_router.py`, `backend/tests/student_verification/test_router.py`. 하네스 `e2e/` 는 학번을 숫자('21' · '22')로 바꾸고, 배치 알림 시나리오는 옛 카드 1장(`_old_card`)으로 첫 카드를 막고 지급 시각을 후보마다 하루씩 벌린다 |
@@ -1368,7 +1371,7 @@ DB 변경 없음, 새 시크릿 · job 없음, 앱 변경 없음. `settings.py` 
 
 ### 운영 DB 를 SQL 로 직접 바꾼 기록 (저장소에 마이그레이션 파일이 없는 것)
 
-둘 다 `execute_sql` 데이터 갱신이다(**2026-11-16 개정: 셋째 줄이 늘었다 — 학교 추가와 로고 채우기. 개정 2(같은 날 밤): 넷째 줄이 늘었다 — 문의 · 신고 시험 기록 삭제**). 새 DB 를 저장소 마이그레이션으로 처음부터 만들면 이 값들은 따라오지 않는다.
+둘 다 `execute_sql` 데이터 갱신이다(**2026-12-01 개정: 맨 아래 줄이 늘었다 — 서울 카드 지급 월 · 목 고정과 11-30 월요일 카드 만료 당김.** **2026-11-16 개정: 셋째 줄이 늘었다 — 학교 추가와 로고 채우기. 개정 2(같은 날 밤): 넷째 줄이 늘었다 — 문의 · 신고 시험 기록 삭제**). 새 DB 를 저장소 마이그레이션으로 처음부터 만들면 이 값들은 따라오지 않는다.
 
 | 날짜 | 바꾼 것 | 사용자 원문 · 근거 |
 | --- | --- | --- |
@@ -1376,6 +1379,15 @@ DB 변경 없음, 새 시크릿 · job 없음, 앱 변경 없음. `settings.py` 
 | 2026-11-12 | `region_group = 'seoul'` 149곳의 `card_opens_at` = **null**(출시 전 시험을 위한 잠시 해제). 서버 코드 변경 없음 — `home/router.py` · `cards/issuing.py` 가 요청마다 이 값을 읽는다. 해제 시점 실제 학교 프로필은 3개뿐(서울대 active 1 · pending 1, 중앙대 pending 1) | 「실제도 11월23일 막는거 잠시 풀어줘 / 내가 막아달라고 하면 막아줘」 |
 | 2026-11-16 | **학교 5곳 추가**(경기대학교 · 덕성여자대학교 · 감리교신학대학교 · 서울기독대학교 · 한국예술종합학교): `region_group = 'seoul'` · `card_opens_at` = `2026-11-23 07:00+09` · 로고 · 학교 메일 도메인 학교마다 하나(도메인 값은 저장소에 적지 않는다). **로고 채우기**: 경상국립대학교 · 국립경국대학교의 `logo_path`. 로고 파일은 공개 버킷 `university-logos` 에 supabase CLI `storage cp` 로 올렸다(공개 주소 200 · 바이트 일치 확인). DB 는 `execute_sql` 한 트랜잭션(가드 + rollback 시험 실행 뒤 commit). **결과**: 학교 155(서울 154 전부 11-23 07:00 + 테스트대학 e2e) · 도메인 160 · 로고 있는 학교 154. `profiles` · `school_email_claims` 수는 그대로이고 마이그레이션은 115개 그대로다. **등록하지 않은 것**: 총신대 · 서울한영대(보류). 테스트대학은 11-13 에 `gmail.com` 을 지워 도메인이 0개다 | 「5곳 모두 추가 (추천)」(5곳 추가) · 「넣기 (추천)」(로고 두 곳). 대장 전달 값 — 이 문서 담당은 DB 를 조회하지 않았다 |
 | 2026-11-16 밤 | **관리자 웹의 문의(`inquiries`) 4건 · 신고(`reports`) 5건을 id 로 지웠다**(행 삭제만 — 스키마 변경 없음, 마이그레이션은 115개 그대로). 전부 시험 기록이다(테스트대학 · 심사용 계정 · 가짜 메일이 만든 것, 2026-10-13 ~ 11-12). `execute_sql` 로 id 를 지정해 지웠고, 지우기 전에 전체를 저장소 밖 로컬 백업으로 남겼다 | 「어드민 웹페이지의 "문의" , "신고" , 기록삭제해줘」. 대장 전달 값 — 이 문서 담당은 DB 를 조회하지 않았다 |
+| 2026-12-01 | **서울 카드 지급을 월 · 목으로 고정(2026-12-31 까지)**: `region_group_settings`(`region_group = 'seoul'`)의 `ladder_twice_per_week_min` **50 → 0**(주 2회 문턱을 없앤다 — 남녀 중 적은 쪽 활성 인원이 몇 명이어도 주 2회) · `issue_weekdays` **`{1}` → `{1,4}`**(지급 요일은 배치가 사다리로 덮는 결과값이라 문턱 0 이 본체다, `docs/ERD.md` `region_group_settings`). 같은 날 **11-30(월) 지급분 중 아직 정하지 않은 daily 카드 28장의 `expires_at` 을 12-07 07:00 → 12-03 07:00 으로 당겼다**(그래야 목요일(12-03) 07:00 에 `card_issue_owners` 대상으로 다시 들어간다). **되돌림: 2027-01-01 ~ 03 사이에 사용자 허락을 받고 `ladder_twice_per_week_min` = 50 · `issue_weekdays` = `{1}` 로**(아래 SQL). 2026-12-31(목) 지급분은 2027-01-04(월) 07:00 에 만료돼 되돌려도 꼬이지 않는다. 종전 값: 문턱 50 · 요일 `{1}`(월요일만). 마이그레이션 파일 없음 | 사용자 12-01 「월 목으로 고정하자」 · 「1번 둘 다 진행해」. 대장 전달 값 — 이 문서 담당은 DB 를 조회하지 않았다 |
+
+**월 · 목 고정을 푸는 SQL(2027-01-01 ~ 03, 사용자 허락 뒤 한 번 — 12-01 에 적어 둔다)**:
+
+```sql
+update public.region_group_settings
+set ladder_twice_per_week_min = 50, issue_weekdays = '{1}'
+where region_group = 'seoul';
+```
 
 **사용자가 "막아줘" 라고 하면 이 SQL 한 번이다**(149곳 — **2026-11-16 개정: 학교 5곳을 더해 지금은 서울 154곳**, 시험 학교는 원래 null 이라 대상이 아니다. 이미 날짜가 있는 곳은 `card_opens_at is null` 조건 때문에 건드리지 않는다):
 
@@ -1384,7 +1396,7 @@ update public.universities set card_opens_at = timestamptz '2026-11-23 07:00:00+
 where region_group = 'seoul' and card_opens_at is null;
 ```
 
-**다시 막지 않으면**: 서울 그룹의 카드 지급 요일은 월요일뿐이다(`region_group_settings.issue_weekdays` = `[1]`, 대장 전달 값). 그래서 **11-16(월) 07:00 에 실제 학교 사람들에게 카드가 나간다.** 출시일 11-23 전에 막을지는 사용자가 정한다.
+(2026-12-01 개정: 2026-12-01 부터 12-31 까지 서울 지급 요일은 월 · 목 `{1,4}` 이다 — 위 표 맨 아래 줄. 아래는 11-16 시점 서술이다.) **다시 막지 않으면**: 서울 그룹의 카드 지급 요일은 월요일뿐이다(`region_group_settings.issue_weekdays` = `[1]`, 대장 전달 값). 그래서 **11-16(월) 07:00 에 실제 학교 사람들에게 카드가 나간다.** 출시일 11-23 전에 막을지는 사용자가 정한다.
 
 ## 4-27. 2026-11-12 ~ 13 홈 v3 · 홈 배너 슬라이드 (서버 · DB · 공개 버킷)와 그날의 운영 반영 (앱 PR #719 · #720 · #721) — **DB `create_home_banners` 운영 적용 · 서버 `00109-joz` 배포 · 배너 그림 5장 등록까지 끝**
 
@@ -1629,22 +1641,24 @@ INFO 를 켠 로거는 핸들러를 직접 달아서 같은 로거의 WARNING �
 - **롤백**: §2 (다) — 전환 전 100% 였던 리비전(`00123-zuw`)으로 트래픽을 되돌린다. 이 묶음은 DB 스키마를 바꾸지 않아 되돌림이 코드만의 일이다. `00123-zuw` 는 #754 보다 앞이라 되돌리면 끊긴 GET 이 다시 500 으로 보인다. **개정 3: 전환을 마쳐 이제 되돌림 대상이 실제로 `00123-zuw`(태그 `p1115`)다.**
 - **알려진 한계**: 안드로이드는 평가 수가 없고 전체 평균이다 · 아이폰은 한 국가(kr)만 본다 · 애플 조회가 2초 안에 안 오면 그 스토어는 10분 동안 0명 상태가 된다 · 보고서 열 이름이 구글 쪽에서 바뀌면 안드로이드가 조용히 0명 상태로 돌아간다(경고 로그만 남는다).
 
-## 4-32. 관리자 웹 "사용자" — 성별 · 들어온 경로 칸과 합계 (서버 PR #762 · #766, 관리자 웹 PR #763 · #767 — **2026-11-17 main 에 merge 됨 · 서버 `00133-pav` 100% 배포됨**. 종전 제목: "브랜치 `feat/admin-users-gender-channel`, 아직 merge 전")
+## 4-32. 관리자 웹 "사용자" — 성별 · 들어온 경로 칸과 합계 (서버 PR #762 · #766, 관리자 웹 PR #763 · #767 — **2026-11-17 main 에 merge 됨 · 서버 `00133-pav` 100% 배포됨. 2026-12-01 개정(합계에 탈퇴 따로 세기, 서버 PR #835 merge `5542ee70`): 관리자 웹 Vercel 자동 배포 · 서버 `00165-vig` 에 실려 나갔고 지금 운영은 `00167-sal`(§5 개정 8)**. 종전 제목: "브랜치 `feat/admin-users-gender-channel`, 아직 merge 전")
 
 새 env · 시크릿 · DB 마이그레이션 · job 은 없다(이미 있는 `profiles.gender` · `acquisition_channel` · `acquisition_note` 를 읽기만 한다).
 
 | 항목 | 값 |
 | --- | --- |
 | 바뀐 응답 | `GET /admin/users` · `POST /admin/users/search` 의 줄마다 `gender`(`male` · `female` · null) · `acquisition_channel`(`everytime` · `instagram` · `friend` · `community` · `other` · null)이 더해졌다. `GET /admin/users/{id}` 는 거기에 `acquisition_note`(기타일 때 30자 메모, 그 밖은 null)도. 옛 칸은 그대로다 |
-| 새 경로 | `GET /admin/users/totals` → `{"gender": {"male", "female", "none"}, "acquisition_channel": {"everytime", "instagram", "friend", "community", "other", "none"}}` 개수만(null = `none`). 다른 관리자 경로와 같은 관문(`get_admin_caller` — 로그인 → 2단계 aal2 → 명단) 아래이고, 읽기라 작업 기록에 남기지 않는다 |
-| 합계 기준 | **관리자 계정**(`id=not.in.(관리자)`)과 **테스트대학 사람**(학교 `region_group` = `e2e`, 11-17 사용자 요청)을 뺀다. 학교가 아직 없는 가입 중 사람은 센다(`or=(university_id.is.null,university_id.not.in.(시험 학교))` — `universities!inner` 는 이 사람을 빼므로 쓰지 않는다). 그래서 테스트대학이 보이는 사용자 목록과 숫자가 다르다. 상태(가입 중 · 승인 · 정지 · **탈퇴**)는 가리지 않는다. 탈퇴(`withdraw_account`)는 성별 · 경로 칸을 지우지 않아 탈퇴자도 원래 값으로 세진다 |
-| 세는 방법 | 칸 값마다 PostgREST `count=exact` 한 번씩(성별 3 + 경로 6 = 9번, 동시에). 줄을 내려받아 세지 않는다(1000줄 상한에 잘린다) |
-| 화면 | 관리자 웹 A5 찾기: 칩 줄 오른쪽에 합계 한 줄, 표 끝에 "성별" · "들어온 경로" 두 칸. 상세: 머리 카드 메타 줄 끝에 성별 · 들어온 경로(기타면 메모). 경로 글자는 앱 20d 칩(`app_ko.arb`)과 같다(`friend` = "친구 소개") |
+| 새 경로 | `GET /admin/users/totals` → `{"gender": {"male", "female", "none"}, "withdrawn": N, "acquisition_channel": {"everytime", "instagram", "friend", "community", "other", "none"}}` 개수만(null = `none`, `withdrawn` 은 2026-12-01 개정으로 더해짐). 다른 관리자 경로와 같은 관문(`get_admin_caller` — 로그인 → 2단계 aal2 → 명단) 아래이고, 읽기라 작업 기록에 남기지 않는다 |
+| 합계 기준 | **관리자 계정**(`id=not.in.(관리자)`)과 **테스트대학 사람**(학교 `region_group` = `e2e`, 11-17 사용자 요청)을 뺀다. 학교가 아직 없는 가입 중 사람은 센다(`or=(university_id.is.null,university_id.not.in.(시험 학교))` — `universities!inner` 는 이 사람을 빼므로 쓰지 않는다). 그래서 테스트대학이 보이는 사용자 목록과 숫자가 다르다. **2026-12-01 개정(사용자 요청)**: 성별 세 칸은 탈퇴한 사람을 빼고(`status=neq.withdrawn`) 탈퇴는 `withdrawn` 하나로 따로 센다(`status=eq.withdrawn`, 관리자 · 테스트대학 제외는 같다). 가입 중 · 승인 · 정지는 성별 칸에 남는다. 들어온 경로는 탈퇴도 센다 — 남 + 여 + 미입력 + 탈퇴 = 경로 합계. 탈퇴(`withdraw_account`)는 성별 · 경로 칸을 지우지 않아 탈퇴자도 원래 값으로 세진다(보관 기한이 지나 지워진 계정은 세지 않는다). 종전 서술: "상태(가입 중 · 승인 · 정지 · 탈퇴)는 가리지 않는다" |
+| 세는 방법 | 칸 값마다 PostgREST `count=exact` 한 번씩(성별 3 + 탈퇴 1 + 경로 6 = 10번, 동시에 — 12-01 개정 전 9번). 줄을 내려받아 세지 않는다(1000줄 상한에 잘린다) |
+| 화면 | 관리자 웹 A5 찾기: 칩 줄 오른쪽에 합계 한 줄(12-01 개정: "남 N명 · 여 N명 · 미입력 N명 · 탈퇴 N명 / 들어온 경로: … (테스트대학 제외)", 남 · 여 숫자만 색), 표 끝에 "성별" · "들어온 경로" 두 칸. 상세: 머리 카드 메타 줄 끝에 성별 · 들어온 경로(기타면 메모). 경로 글자는 앱 20d 칩(`app_ko.arb`)과 같다(`friend` = "친구 소개") |
 | 시험 | pytest `backend/tests/admin/test_admin_users.py`(합계 · 목록 · 상세 칸), admin_web `test/users/` · `test/api/admin_api_users_billing_test.dart` |
 
 - **배포 순서**: 머지하면 관리자 웹은 Vercel 로 바로 나가고 서버는 §2 고정 3단계(사용자 승인)다. 관리자 웹이 먼저 나가도 깨지지 않는다 — 옛 서버에서는 합계 자리에 "합계를 불러오지 못했어요"(옛 서버는 `/totals` 를 `/{user_id}` 로 읽어 422), 성별 칸은 "—", 경로 칸은 "미응답" 으로 보인다(옛 서버가 칸을 보내지 않아서라 실제 미응답이 아니다). 서버를 올린 뒤 바르게 보인다.
+- **12-01 개정(탈퇴 따로 세기) 배포 순서**: 어느 쪽이 먼저 나가도 깨지지 않는다. 새 서버 + 옛 웹: 옛 웹은 `withdrawn` 을 무시하고 남 · 여 · 미입력은 탈퇴가 빠진 값으로 보인다. 옛 서버 + 새 웹: `withdrawn` 이 없으면 "탈퇴 N명" 만 빼고 보인다(옛 서버 성별 칸에는 탈퇴가 섞여 있어 0 으로 적지 않는다). 새 env · 시크릿 · 마이그레이션은 없고 되돌림은 코드만의 일이다.
 - **롤백**: 서버를 앞 리비전으로 되돌리면 위 "관리자 웹이 먼저" 상태로 돌아간다. 사용자 앱 · DB 에는 영향이 없다.
-- **배포(2026-11-17, 대장 전달 값 — 이 문서 담당이 클라우드를 조회하지 않았다)**: 서버 `campus-mate-backend-00131-ret`(태그 `a1117`)에 #762 가 실려 나갔고, 이어 #766(합계에서 테스트대학 제외)을 실은 **`00133-pav`(태그 `t1117`) 가 트래픽 100%** 다. **되돌림 대상은 `00131-ret`** — 되돌리면 합계에 테스트대학 사람이 다시 들어간다(성별 · 경로 칸과 합계 자체는 남는다). 관리자 웹은 #767 이 합계 줄에 "(테스트대학 제외)" 를 붙였고 Vercel 자동 배포가 성공했다. 현재 운영 리비전은 §5 개정 6(2026-11-18 개정, 종전 서술: "§5 개정 5").
+- **배포(2026-11-17, 대장 전달 값 — 이 문서 담당이 클라우드를 조회하지 않았다)**: 서버 `campus-mate-backend-00131-ret`(태그 `a1117`)에 #762 가 실려 나갔고, 이어 #766(합계에서 테스트대학 제외)을 실은 **`00133-pav`(태그 `t1117`) 가 트래픽 100%** 다. **되돌림 대상은 `00131-ret`** — 되돌리면 합계에 테스트대학 사람이 다시 들어간다(성별 · 경로 칸과 합계 자체는 남는다). 관리자 웹은 #767 이 합계 줄에 "(테스트대학 제외)" 를 붙였고 Vercel 자동 배포가 성공했다. 현재 운영 리비전은 §5 개정 6(2026-11-18 개정, 종전 서술: "§5 개정 5"). **2026-12-01 개정: §5 개정 8 이 지금 운영이다.**
+- **배포(2026-12-01 개정, 탈퇴 따로 세기 — 대장 전달 값, 이 문서 담당이 클라우드를 조회하지 않았다)**: PR #835 merge `5542ee70` → 관리자 웹은 `admin-web.yml` 이 Vercel 로 자동 배포했고, 서버는 `00165-vig`(태그 `r1201`, 반려 사유 4번째와 같은 리비전)에 실려 나갔다. 지금 운영은 그 다음 리비전 `00167-sal` 이다. **되돌림 대상은 `00163-jaq`**(§5 개정 8 의 순서대로) — 되돌리면 관리자 합계의 "탈퇴 N명" 이 빠지고 성별 칸에 탈퇴한 사람이 다시 섞인다(앱 · DB 영향 없음).
 
 ## 4-33. 관리자 웹 "서버 상태" 화면 · 메뉴 숫자 배지 (서버 + 관리자 웹 한 PR #773 — **2026-11-18 main `64f2392c` 에 merge 됨 · 서버 `00135-haz` 100% 배포됨**)
 
@@ -1720,7 +1734,7 @@ INFO 를 켠 로거는 핸들러를 직접 달아서 같은 로거의 WARNING �
 | `POST /community/posts` | `{category, body}` → 201 `{id}`. 본문 여러 줄 · 앞뒤 공백 자름 · 1~500자 · 보이는 글자 필수 · 널 · 제어 · 글 방향 문자 거절. 카테고리 세 값만(그 밖 · 없음 422). 하루 10개는 **투표 + 게시물 합산** — 넘으면 429 "오늘은 글을 더 올릴 수 없어요" |
 | `DELETE /community/items/{id}` · `GET` · `POST /community/items/{id}/comments` | 옛 `/community/polls/…` 와 같은 처리 함수. 없음 404 문구만 "글을 찾을 수 없어요", 댓글 푸시 제목은 투표 · 게시물 모두 "내 글에 새 댓글이 달렸어요" |
 | 옛 `GET /community/polls` · `/community/polls/{id}` | 투표만, 응답 모양 그대로(1.0.6) |
-| 옛 `POST /community/polls` | `category` **선택 칸**을 더했다 — 없으면 `free`, 세 값 밖이면 422. 하루 한도는 게시물과 합산되지만 문구는 그대로 "오늘은 질문을 더 올릴 수 없어요". 옛 `/community/polls/…` 의 404 · 푸시 제목도 그대로 |
+| 옛 `POST /community/polls` | `category` **선택 칸**을 더했다 — 없으면 `free`, 세 값 밖이면 422. 하루 한도는 게시물과 합산되고 문구는 "오늘은 글을 더 올릴 수 없어요"(11-24 사용자 허락으로 바꿈, 새 서버 전에는 옛 문구 "오늘은 질문을 더 올릴 수 없어요"). 옛 `/community/polls/…` 의 404 · 푸시 제목도 그대로 |
 | 신고 `POST /reports` | `target_type` 은 게시물도 `poll`. 게시물이면 스냅샷에 `kind` · `category` 가 더해지고 선택지는 null(관리자 웹은 "—" 로 그린다) |
 
 ## 1.0.7 거절 되돌리기 — 거절한 카드 다시 신청 · 받은 신청 거절 되돌리기 (할 일 #20, 브랜치 `feat/card-reapply`) — **아직 merge 전 · 운영 DB 미적용 · 서버 미배포** (PR #796)
@@ -1753,6 +1767,27 @@ DB 마이그레이션 1개(`20261123161541_card_decisions_rejected_at` — `card
 | 운영 적용 | **사용자 허락 뒤** MCP `apply_migration` 으로 파일 내용 그대로(`docs/SUPABASE.md` §4). 적용 전 운영 `messages` 행 수는 읽기로 확인해 둔다(제약을 짓는 동안 표가 잠깐 잠긴다) |
 | 되돌림 | 서버를 먼저 되돌린 뒤 `alter table public.messages drop constraint messages_client_id_unique, drop column client_id` (이것도 운영 쓰기라 사용자 허락) |
 
+## 커뮤니티 공지사항 (할 일 21, 브랜치 `feat/community-notices` — 19 브랜치 위) — **아직 merge 전 · DB 미적용 · 서버 미배포** (PR #801)
+
+설계 `docs/superpowers/specs/2026-11-24-community-notices-design.md`(19 의 `polls` 에 `kind='notice'` 로 얹음). 마이그레이션 `20261124090000_community_notices`(공개 버킷 `community-notices` 포함), 시험 `supabase/tests/community_notices_test.sql` · `backend/tests/community/test_community_notices.py` · `test_notice_image.py` · `backend/tests/admin/test_admin_notices.py` · `backend/tests/safety/test_report_poll.py` · `test_report_poll_comment.py`.
+
+**배포 순서: (19) → DB → 서버 → 관리자 웹 → 1.0.7 앱.** **DB → 서버 순서는 필수다.** 새 서버는 `notice_list` · `admin_create_notice` · `admin_delete_notice` 와 버킷을 쓰므로 DB 보다 먼저 올리면 공지 길이 500 이고, **지금 쓰는 투표 · 게시물 신고(`POST /reports`, `target_type` `poll`)도 500 이다** — 신고 대상 읽기(`backend/app/community/repository.py` `fetch_for_report` 의 select)가 새 칸 `polls.title` 을 읽어 PostgREST 가 400(42703 없는 칸)을 돌려주고, `raise_for_status` 가 그대로 올려 500 이 된다(신고는 저장되지 않는다). **되돌리기 주의:** 공지가 DB 에 있는 채로 서버를 옛 판으로 되돌리면 공지 신고와 공지 댓글 신고가 500 이다 — 옛 `safety/router.py` 의 `_poll_target` · `_poll_comment_target` 이 글쓴이 상태(`poll["author"]["status"]`)를 읽는데 공지는 글쓴이가 null 이라 `TypeError` 가 난다. **서버를 되돌리기 전에 공지를 먼저 가린다**(`POST /admin/content/polls/{id}/blind`) — 가린 글은 옛 코드가 `status` 검사에서 먼저 404 로 끝내 그 줄까지 가지 않는다. DB 만 먼저 올라간 동안 옛 서버는 그대로 돈다 — `poll_feed` · `community_feed` 는 작성자 active 조인이라 작성자가 없는 공지를 싣지 않고, `add_poll_comment` · `poll_comments_page` 는 인자 · 반환이 같다. 옛 서버가 공지 댓글을 받는 길은 없다(공지 id 를 아는 앱이 아직 없다).
+
+| 길 | 계약 |
+| --- | --- |
+| `GET /community/notices?before=&before_id=` | `{items, has_more}`. 줄 = `{id, title, text, image_url, created_at, is_new, comment_count}` — **작성자 칸 없음**(앱은 "CampusMate 운영자"). 가리지 않은 공지 최신순 20개, `(created_at, id)` 커서(한쪽만 오면 422). `is_new` = 서버 시계로 7일 안(딱 7일이면 false). `image_url` 은 서버가 `polls.image_path` 로 만든 우리 공개 버킷 주소뿐, 그림이 없으면 null. 피드 맨 위 띠는 첫 줄을 쓴다 |
+| `GET /community/items/{id}` | 투표 · 게시물 · 공지 모두. 칸 `title` · `image_url` 이 더해졌다(투표 · 게시물은 null). 공지면 `kind` `notice` · `category` null · `is_mine` false · `poll` null. 가린 공지는 404 "공지를 찾을 수 없어요", 없는 글은 그대로 404 "글을 찾을 수 없어요" |
+| `GET` · `POST /community/items/{id}/comments` · `DELETE /community/comments/{id}` | 공지 댓글도 같은 길 · 같은 한도(하루 50 · 1분 5 · 같은 본문 연달아) · 익명 번호. 공지 댓글은 글쓴이 표시가 없고 지우기는 내 댓글만, **푸시가 없다**(글쓴이 null) |
+| `DELETE /community/items/{공지 id}` | 404 — 공지는 주인이 없다 |
+| `POST /community/posts` · `POST /community/polls` | 요청 모델이 `extra="forbid"` — `kind` · `title` · `image` 같은 칸을 넣어 보내면 422. 1.0.6 이 보내는 세 칸(`question` · `option_a_label` · `option_b_label`)은 그대로 통과 |
+| 신고 `POST /reports` | `target_type` 은 공지도 `poll`. 공지면 `target_profile_id` null(차단 · 자동 가림 · 신고자 세기 없음), 스냅샷에 `kind` `notice` · `title` 이 더해진다(본문은 `question`). 공지 댓글 신고는 댓글 작성자가 대상이다 |
+| `GET /admin/notices?before=&before_id=` | 관리자 관문. `{items: [{id, title, text, image_url, status, created_at}], has_more}`, 가린 것 포함 최신순 20개 · 같은 커서 |
+| `POST /admin/notices` | 관리자 관문. multipart `title`(한 줄 · 1~40자) · `body`(1~2000자) · `image`(선택, 빈 파일은 보내지 않는다) → 201 `{id}`. 그림은 jpeg · png · webp(내용의 매직 바이트로 판정)만 · 10MB 까지, 서버가 열어 회전 반영 · 투명은 흰 바탕 · 긴 변 1600 · JPEG 품질 80 으로 **다시 저장**(EXIF · 위치 없음)해 `{id}.jpg` · `image/jpeg` 로 올린다. 그림 오류는 422 detail `image_type`(형식 · 깨짐 · 너무 큰 화소) · `image_too_large`(10MB 넘음) — 글자는 관리자 웹이 정한다. DB 가 실패하면 올린 그림을 지운다 |
+| `DELETE /admin/notices/{id}` | 관리자 관문. 본문 `{reason}`(필수) → 200 `{id}`. 댓글은 DB 에서 같이 지워지고, 그림은 그 뒤에 지운다(실패는 로그만 — 공지 id 로 대시보드에서 찾는다). 공지가 아닌 글 · 없는 공지는 404 `not_found` |
+| 가림 · 해제 | 기존 `POST /admin/content/polls/{id}/{blind,unblind}` 그대로(공지 댓글은 `poll-comments`) |
+
+작업 기록: `admin_actions` 의 `notice_create`(after = 제목 · 그림 경로) · `notice_delete`(before = 제목 · 그림 경로, reason), `target_type` `notice`. 그림 파일 고아 정리는 따로 없다 — 위 로그가 남으면 운영자가 지운다.
+
 ## 채팅 client_id 서버 처리 — 재전송 두 줄 막기 (1.0.7 #8, 2/3 서버) (PR #794) — **로컬만 · 운영 미배포**
 
 DB 칸 · 제약은 1/3 DB PR(#789, `messages.client_id` + `messages_client_id_unique`)이 만든다. 이 절은 서버 계약만 적는다.
@@ -1780,7 +1815,88 @@ DB 칸 · 제약은 1/3 DB PR(#789, `messages.client_id` + `messages_client_id_u
 - **배포 순서(꼭 지킨다)**: 앱 1.0.7 두 스토어 공개 → `MIN_APP_VERSION=1.0.7`(env 만) → 그 뒤 이 서버. 1.0.6 앱의 3c 는 1~3자리를 보낼 수 있어서, 서버를 먼저 올리면 1.0.6 으로 가입하며 학번 3자리(또는 1자리)를 적은 사람이 422 에 막혀 가입을 못 끝낸다. 1.0.7 앱의 3c 값 객체도 2자리여야 한다(앱 쪽 할 일, 이 PR 밖).
 - **되돌림**: 서버 리비전만 내리면 1~3자리로 돌아간다. DB · 앱 영향 없음.
 
-## 5. 현재 배포 상태 (아래 표는 2026-11-14 새벽 기준 — 2026-11-16 개정은 개정 5 바로 아래 네 문단(종전 서술: "첫 네 문단", 그 앞 "첫 세 문단"), 2026-11-17 개정 5 는 개정 6 바로 아래 문단, 2026-11-18 개정 6 은 개정 7 바로 아래 문단, 지금 운영은 2026-11-18 개정 7 — 맨 위 문단)
+## 신분 고르기 + 신분 배지 — DB + 서버 (1.0.7 1-1, 브랜치 `feat/academic-status-server`) — **로컬만 · 운영 미적용 · 서버 미배포**
+
+| 항목 | 값 |
+| --- | --- |
+| DB | `20261124150000_profiles_academic_status` — `profiles.academic_status text null` + check `profiles_academic_status_check`(`undergraduate` · `graduate_student` · `alumni`). 백필 없음(null = "학교 인증" 배지). RLS · grant 그대로 |
+| 요청 | `POST /school-info`(3c) 몸통에 `academic_status` **선택** 칸 — 없으면 칸을 쓰지 않는다(옛 앱), null · 세 값 밖은 422. `PATCH /me/profile`(15-6) 에 같은 칸 — null 명시 · 세 값 밖은 422("안 고름" 으로 되돌리는 길 없음) |
+| 응답 | `GET /me/profile` 과 카드 계열 프로필(오늘의 카드 · 10b · 받은 신청 · 보낸 신청 · 거절한 카드 `GET /cards/rejected` · 내 카드 미리보기 · 매칭 상대 프로필 `GET /profiles/{id}` — 모두 같은 `_card_profile`)에 `academic_status`(null 가능). 숨는 상대(차단 · 지인 차단 · 정지 · 탈퇴 · 자동 숨김)는 지금처럼 프로필이 통째로 안 나간다 |
+| 순서 | **DB → 서버 순서 필수.** 서버가 먼저 나가면 카드 · 내 프로필 select 의 `academic_status` 가 칸 없음으로 **읽기 실패**한다 |
+| 옛 앱 | 1.0.6 은 칸을 안 보내고(null 그대로 → "학교 인증") 응답의 새 키는 무시한다. compat 표식 `backend/app/student_verification/schemas.py`(`SchoolInfoRequest.academic_status`): `# compat(1.0.6): 옛 앱은 신분을 안 보냄 … — MIN_APP_VERSION 1.0.7 뒤 삭제하고 필수로` |
+| 시험 | `supabase/tests/profiles_academic_status_test.sql` · `backend/tests/student_verification/test_router.py` · `tests/me/test_me_profile*.py` · `tests/cards/test_cards_router.py` · `test_cards_hidden.py` |
+
+## 닉네임 금지어 안내 — 확인 reason · 저장 code (1.0.7 #2, 브랜치 `feat/nickname-not-allowed`) — **아직 merge 전 · 서버 미배포**
+
+§4-34 닉네임 줄의 세 거절 응답에 기계용 값만 덧붙인다. 문구(`NICKNAME_TAKEN` "이미 있는 닉네임이에요")와 상태 코드는 그대로다.
+
+| 항목 | 값 |
+| --- | --- |
+| 닉네임 확인 | `GET /profile-onboarding/nickname-availability` 가 금지어 · 연속 글자면 200 `{"available": false, "reason": "NICKNAME_NOT_ALLOWED"}`. 진짜 중복은 `{"available": false}`, 사용 가능은 `{"available": true}` — reason 칸이 없다(`response_model_exclude_none`) |
+| 저장 | `POST /profile-onboarding/basic-info` · `PATCH /me/profile` 의 금지어 · 연속 글자 422 가 `{"detail": "이미 있는 닉네임이에요", "code": "NICKNAME_NOT_ALLOWED"}`. 진짜 중복 409 는 `{"detail": …}` 그대로(code 없음) |
+| 상수 | `backend/app/core/errors.py` `CODE_NICKNAME_NOT_ALLOWED` (한 줄 추가, 2026-11-24 사용자 허락) |
+| 옛 앱 | 1.0.6 은 `available` 과 `detail` 만 읽어 지금과 똑같이 "이미 있는 닉네임이에요" 를 보인다. 따로 남길 옛 길이 없어 compat 표식은 없다 |
+| 앱 1.0.7 | reason · code 를 보고 "쓸 수 없는 닉네임이에요"(ARB `errorNicknameNotAllowed`)를 닉네임 칸 아래에 보이고 다음 · 저장 버튼을 끈다 |
+| 순서 | 서버 먼저 나가도 옛 앱 영향 없음. 앱이 먼저 나가면 옛 서버 응답(reason · code 없음)을 지금처럼 중복으로 보인다 |
+| 참고 | 닉네임 확인 길에 요청 제한이 없다 — reason 으로 금지어 여부가 갈려 목록을 하나씩 캐 볼 수 있다. 학교 인증 사용자만 부르고 금지어가 짐작하기 쉬운 낱말이라 피해는 작다(검토 "참고") |
+| 시험 | `backend/tests/profile_onboarding/test_onboarding_router.py` · `backend/tests/me/test_me_profile_update.py` |
+
+## 인증샷 반려 사유 오픈채팅 · 당근 (2026-12-01, 브랜치 `feat/heart-task-reject-open-chat`) — **2026-12-01 운영 반영 끝(운영 DB enum 적용 → 서버 `00165-vig` → 관리자 웹 Vercel 배포, 앱은 다음 업데이트)**. 종전 제목: "… 아직 merge 전 · 운영 DB 미적용 · 서버 · 관리자 웹 미배포"
+
+사용자 원문 12-01 「웹사이트 인증샷검수 반려에 "오픈채팅 및 당근 공유 금지" 사항 만들어줘」, 글자는 「말씀하신 그대로」.
+
+| 항목 | 값 |
+| --- | --- |
+| DB | `20261201121339_heart_task_reject_open_chat_karrot` — enum `heart_task_reject_reason` 에 `open_chat_karrot` 한 값. 함수 · RLS · grant 그대로 |
+| 서버 | `POST /admin/heart-tasks/{id}/reject` 몸통 `reason` 에 `open_chat_karrot`(`heart_task_review.py` `RejectBody`). 반려 푸시 · 알림함 본문 "오픈채팅 및 당근 공유 금지 · 다시 제출해 주세요", data `reason: open_chat_karrot`(`heart_task_notice.py` `REASON_TEXT`) |
+| 관리자 웹 | 인증샷 검수 반려 펼침의 4번째 줄 "오픈채팅 및 당근 공유 금지"(`admin_web/lib/heart_tasks/heart_task_item.dart`). pen 반려 메뉴 `krcn9` · `Rrwiu` 는 12-01 에 4줄로 맞췄다(campus-pen). 종전 서술: "pen krcn9 은 아직 3줄이다" |
+| 순서 | **PR 을 둘로 나눈다(대장 결정, A안)** — `.github/workflows/admin-web.yml` 이 main 에 `admin_web/**` 가 들어오면 바로 Vercel 운영 배포를 하기 때문이다. ① DB 마이그레이션 · 서버 · 문서 PR → merge → 운영 DB 적용 → 서버 100%. ② 그다음 관리자 웹 PR(`heart_task_item.dart` · `heart_task_review_screen.dart` 주석 · 시험 2개) → merge(= 자동 배포). 서버가 DB 보다 먼저 나가면 DB 가 모르는 enum 값이라 그 사유의 반려가 거부된다. 관리자 웹이 서버보다 먼저 나가면 4번째 사유만 422 로 끝나고 데이터는 바뀌지 않는다 |
+| 되돌림 | 관리자 웹 → 서버 순으로 되돌린다. enum 값은 지울 수 없어 DB 는 그대로 둔다 — 남아 있어도 옛 서버는 `REASON_TEXT` 에 없는 값이면 "다시 제출해 주세요"만 보내고 data 에서 `reason` 을 뺀다(`backend/app/admin/heart_task_notice.py:46-51`). 앱은 모르는 사유를 null 로 읽어(`tryParse`) 사유 줄만 빠진다 |
+| 앱 | 다음 앱 업데이트에 따로 넣는다(사용자 12-01 「앱은 다음에 넣고」). 지금 나가 있는 앱(사유 enum 3개)은 모르는 사유라 18a 반려 줄 · 18b-2 에 사유 없이 "반려"만 보이고, 푸시 · 알림함은 서버 글자로 사유가 보인다. 알림을 누르면 사유 알림 없는 18b 로 간다 |
+| 운영 반영(2026-12-01, 대장 전달 값 — 이 문서 담당이 클라우드를 조회하지 않았다) | 위 "순서" 그대로 나갔다. ① PR #836 merge `f6bb51ca`(마이그레이션 · 서버 · 문서) → 운영 DB 에 enum 값 적용(원격 이름 `heart_task_reject_open_chat_karrot` — 원격 버전은 적용 시각이라 파일 이름과 다르다, `docs/SUPABASE.md` §4 관례) → 서버 `00165-vig`(태그 `r1201`) 100%. ② 관리자 웹 PR #837 merge `42a42c84` → `admin-web.yml` 이 Vercel 자동 배포(사용자가 화면 확인). 새 env · 시크릿 · job 은 없다. 되돌림 순서(관리자 웹 → 서버 `00165-vig` → `00163-jaq`)는 §5 개정 8. 앱은 아직 사유 3개만 안다(위 "앱") |
+| 시험 | `supabase/tests/heart_tasks_test.sql` · `admin_heart_task_review_test.sql` · `backend/tests/admin/test_admin_heart_tasks.py` · `test_heart_task_notice.py` · `admin_web/test/heart_tasks/heart_task_item_test.dart` · `heart_task_review_screen_test.dart` |
+
+## 저녁 6시 카드 광고 푸시 `/batch/card-reminder` (사용자 2026-12-01, 브랜치 `feat/card-reminder-marketing`) — **2026-12-01 운영 반영 끝: PR #838 merge `2e4efc96` → 서버 `00167-sal`(태그 `a1201`) 100% · Scheduler job `campus-mate-card-reminder` 생성(첫 실행 12-02 18:00)**. 종전 제목: "… 아직 merge 전 · 서버 미배포 · Scheduler job 미생성"
+
+매일 18:00 Asia/Seoul 에 **아직 고르지 않은 카드가 있는 마케팅 동의자**에게 광고 푸시를 한 사람에 한 건 보낸다. 서버 코드만 바뀐다 — DB 마이그레이션 · 새 env · 새 시크릿 · 앱 변경이 없다(앱 1.0.6 이 `route: daily_card` 를 이미 오늘 탭으로 연다). job 은 사용자 허락 뒤 대장이 만들었다(2026-12-01 「지금 만들기 (추천)」). 서버 스케줄은 이제 다섯 개다(§4-15 표 · §5 표에 반영했다). (종전 서술: "job 은 **사용자 허락 뒤 대장이 만든다**. 만들면 서버 스케줄이 다섯 개가 된다(§4-15 표 · §5 표는 그때 고친다).")
+
+| 항목 | 값 |
+| --- | --- |
+| 대상 | 만료 전(`expires_at > now`)이고 `card_decisions` 줄이 없는 무료 카드의 주인 ∩ `notification_settings.marketing = true` ∩ `profiles.status = 'active'` · `matching_paused = false` · `auto_hidden_at is null`. 설정 줄이 없는 사람은 기본값 꺼짐이라 안 간다. 그다음 대상만 사람마다 **오늘 탭과 같은 판정**(`app/cards/visibility.py` 의 `hidden_partners` · `shown_cards` — 오늘 탭 `GET /cards/today` 도 이 함수를 쓴다)으로 보일 카드가 한 장이라도 있는지 본다: 상대가 차단(양방향) · 지인 차단 · 이미 매칭 · 정지 · 탈퇴 · 자동 가림인 카드만 남았으면 안 간다. 카드가 여러 장이어도 한 건. 만료 없는 구매 카드는 보지 않는다 |
+| 문구 | 제목 `(광고) 도착한 카드가 있어요` · 본문 `지금 확인해 보세요 · 수신 거부: 설정 → 알림` (사용자가 고른 글자 그대로, `backend/app/cards/reminder.py`). data `{"route": "daily_card"}` |
+| 광고 규칙 | **동의자에게만** · 제목 앞 **(광고)** · 본문에 **수신 거부 방법**(앱 설정 → 알림 → 기타 "혜택·이벤트 소식" 스위치) · **21시 ~ 다음날 8시에는 보내지 않는다**(정보통신망법). 배치가 그 시각에 돌면(늦은 실행 · 손으로 실행) DB 를 읽지도 않고 `outside_ad_hours: 1` 로 접는다 |
+| 보내는 길 | `notify()` 에 kind `marketing` — 보내기 직전에 설정 스위치를 한 번 더 보고, 정지 · 탈퇴도 막는다. 알림함(`notifications`)에 남기지 않고 조용한 시간 보관함(`pending_pushes`)에도 넣지 않는다 |
+| 응답 | `{"targets": 4, "sent": 2, "skipped": 1, "failed": 0, "no_visible_card": 1, "outside_ad_hours": 0}` — 숫자만. `targets` 는 위 판정 전 대상 수(= `sent` + `skipped` + `failed` + `no_visible_card`). `skipped` 는 기기가 없거나 · 그새 스위치를 껐거나 · **`notify` 준비 중 DB 오류**(notify 가 오류를 삼키고 0 을 돌려준다)인 사람. `failed` 는 오늘 탭 판정 중 오류. 한 사람의 오류는 뒷사람을 막지 않는다. 로그 한 줄 `저녁 카드 광고 배치 남은카드주인=… 대상=… 보일카드없음=… 보냄=… 건너뜀=… 실패=…` |
+| 하루 두 번 막기 | "보냈다" 기록이 없다(DB 변경 없이 가려고). **재시도 0(`--max-retry-attempts=0`)이고 손으로 다시 돌리지 않는다** — 같은 날 두 번 돌면 두 번 간다. **재시도 0 이어도 Cloud Scheduler 는 아주 드물게 같은 실행을 두 번 보낼 수 있고, 그때는 두 번 간다.** 막아야 할 일이 생기면 `(profile_id, 날짜)` 유일 표에 먼저 넣고 넣은 사람에게만 보내는 방식으로 바꾼다(DB 변경 · 백로그) |
+| 비용 | Cloud Scheduler 는 결제 계정당 job 3개까지 무료, 넘는 job 은 하나에 월 약 0.1달러 |
+| 시험 | `backend/tests/cards/test_card_reminder.py` · `tests/cards/test_batch_router.py` · `tests/test_route_gates.py` · `tests/test_deploy_docs.py` |
+
+만든 명령(2026-12-01 이 명령으로 만들었다. 종전 제목: "만들 명령". 인증은 §4-3 의 스케줄러 계정 · audience 그대로):
+
+```bash
+# 매일 18:00 Asia/Seoul. 재시도 0 — 하루 두 번 가지 않게(위 표).
+gcloud scheduler jobs create http campus-mate-card-reminder \
+  --location=asia-northeast3 \
+  --schedule="0 18 * * *" \
+  --time-zone="Asia/Seoul" \
+  --uri="<cloud-run-url>/batch/card-reminder" \
+  --http-method=POST \
+  --oidc-service-account-email=campus-mate-scheduler@<PROJECT_ID>.iam.gserviceaccount.com \
+  --oidc-token-audience=<cloud-run-url> \
+  --attempt-deadline=600s \
+  --max-retry-attempts=0
+```
+
+- **`gcloud scheduler jobs run campus-mate-card-reminder` 로 손으로 돌리지 않는다** — 그날 18시에 이미 갔으면 한 번 더 간다. 꼭 확인하려면 그날 18시 배치가 실패한 날에만 한 번(2026-12-01 개정: job 은 이미 만들어졌다. 종전 서술: "job 을 만들기 전, 또는 …").
+- 순서: 서버 배포가 먼저다. 옛 서버에 job 이 먼저 붙으면 매일 404 가 쌓인다(아무것도 나가지 않는다). 2026-12-01 에도 서버 `00167-sal` 을 먼저 올리고 job 을 그 뒤에 만들었다.
+- 멈추려면 `gcloud scheduler jobs pause campus-mate-card-reminder --location=asia-northeast3`.
+- **운영 반영(2026-12-01, 대장 전달 값 — 이 문서 담당이 클라우드를 조회하지 않았다)**: PR #838 merge `2e4efc96` → 서버 `00167-sal`(태그 `a1201`) 100%(되돌림 대상 `00165-vig`) → Cloud Scheduler `campus-mate-card-reminder` 생성(`0 18 * * *` Asia/Seoul, 재시도 0, 사용자 「지금 만들기 (추천)」). 첫 실행은 12-02 18:00 이다. 스케줄 job 은 이제 5개다.
+- **되돌림 주의**: 서버를 `00165-vig` 로 내리면 `/batch/card-reminder` 가 없어져 job 이 매일 404 만 쌓고 아무것도 나가지 않는다 — **내리기 전에 job 을 pause 한다**(위 "멈추려면"), 다시 올린 뒤 resume.
+- **남은 일(다음에 할 일 문서, 저장소 밖)**: 광고 수신 동의 2년마다 알림(정보통신망법 제50조) · 하루 두 번 막기(위 표 "하루 두 번 막기" 의 `(profile_id, 날짜)` 유일 표) · `app/cards/router.py` 받은 신청 목록이 `visibility.hidden_partners` 와 같은 식을 풀어 쓴 중복.
+
+## 5. 현재 배포 상태 (아래 표는 2026-11-14 새벽 기준 — 2026-11-16 개정은 개정 5 바로 아래 네 문단(종전 서술: "첫 네 문단", 그 앞 "첫 세 문단"), 2026-11-17 개정 5 는 개정 6 바로 아래 문단, 2026-11-18 개정 6 은 개정 7 바로 아래 문단, 2026-11-18 개정 7 은 개정 8 바로 아래 문단, 지금 운영은 2026-12-01 개정 8 — 맨 위 문단)
+
+**2026-12-01 개정 8(대장 전달 값 — 이 문서 담당이 클라우드를 조회하지 않았다): 운영 트래픽 100% 는 `campus-mate-backend-00167-sal`(태그 `a1201`, PR #838 merge `2e4efc96` 기준)다. 바로 앞 운영은 `campus-mate-backend-00165-vig`(태그 `r1201`)이고 이것이 되돌림 대상이다(§2 (다)).** 12-01 에 서버 리비전이 두 번 올라갔다: `00165-vig`(태그 `r1201`) = 반려 사유 4번째 `open_chat_karrot`(PR #836 merge `f6bb51ca`, "인증샷 반려 사유 오픈채팅 · 당근" 절) + 관리자 사용자 합계에서 탈퇴 따로 세기(PR #835 merge `5542ee70`, §4-32) — 운영 DB enum 을 먼저 적용한 뒤 100% 로 올렸다. → `00167-sal`(태그 `a1201`) = 저녁 카드 광고 푸시 `/batch/card-reminder`(PR #838 merge `2e4efc96`, 「저녁 6시 카드 광고 푸시」 절). **되돌림 순서와 영향: `00167-sal` → `00165-vig` → `00163-jaq`.** `00167-sal` 을 내리면 `/batch/card-reminder` 가 없어져 Scheduler job 이 매일 404 만 쌓는다(아무것도 나가지 않는다) — **내리기 전에 job `campus-mate-card-reminder` 를 pause 한다**. `00165-vig` → `00163-jaq`(11-25 `MIN_APP_VERSION` 을 1.0.7 로 올린 env 만 바꾼 리비전, 태그 `v1125`): 서버가 4번째 반려 사유를 거부하고(DB 의 enum 값은 지울 수 없어 남는다) 관리자 합계의 "탈퇴 N명" 이 빠진다. 새 env · 시크릿은 없다. **마이그레이션 2개를 운영 적용했다**: `heart_task_reject_open_chat_karrot` · `card_inactive_30_days`(원격 이름 기준, 둘 다 12-01) → **저장소 123개 = 운영(원격 이력) 123개, 마지막 `20261201123001`**. PR #839 merge `0e7c2a28`(미접속 기준 30일)은 서버에 주석만 바꿔 **서버 배포가 없다**(DB 함수만 운영 적용). **Cloud Scheduler 는 5개**다 — `campus-mate-card-reminder` `0 18 * * *` Asia/Seoul · 재시도 0 을 12-01 에 만들었고(사용자 「지금 만들기 (추천)」) 첫 실행은 12-02 18:00 이다. **운영 데이터 변경**: 서울 카드 지급을 월 · 목으로 고정했다(문턱 50 → 0 · 요일 `{1}` → `{1,4}`, 12-31 까지, 2027-01-01 ~ 03 에 사용자 허락을 받고 되돌린다 — §4-26 "운영 DB 를 SQL 로 직접 바꾼 기록" 12-01 줄). 참고(대장 메모 11-25, 이 문서 담당 미확인): 개정 7 의 `00141-wew` 뒤에 `00159-wef`(응답 기한 72시간 규칙) · `00161-gek`(관리자 CORS DELETE) · `00163-jaq` 가 올라갔으나 이 절에는 따로 적지 않았다. **개정 7 의 "운영 100% 는 `00141-wew`" 는 이 개정으로 대체됐다.** 개정 7 이하와 표는 종전 서술이라 지우지 않는다.
 
 **2026-11-18 개정 7(낮, 대장 전달 값 — 이 문서 담당이 클라우드를 조회하지 않았다): 운영 트래픽 100% 는 `campus-mate-backend-00141-wew`(태그 `l1118`, main `28b800cb` 기준)다. 바로 앞 운영은 `campus-mate-backend-00139-lit`(태그 `v1118`)이고 이것이 되돌림 대상이다(§2 (다)).** 오늘 올린 세 리비전(모두 asia-northeast3, §2 고정 3단계): `00137-wiz`(태그 `i1118`, 서버 PR #775 입력 검사, 되돌림 `00135-haz`) → `00139-lit`(태그 `v1118`, **`MIN_APP_VERSION` 을 `1.0.3` 에서 `1.0.6` 으로**, env 만 바꾼 배포 · env 33개 그대로, 되돌림 `00137-wiz`) → `00141-wew`(태그 `l1118`, 서버 PR #776 구글 모니터링 실패 로그에 상태 코드, 되돌림 `00139-lit`). 내용 · 되돌림 영향은 §4-34. 새 시크릿 · 마이그레이션 · job 은 없다. **개정 6 의 "운영 100% 는 `00135-haz`" 는 이 개정으로 대체됐다.** 아래 표 "설정" 줄과 열려 있는 것 6 · 12 의 `MIN_APP_VERSION=1.0.3` 은 종전 값이라 지우지 않는다 — 지금 운영 값은 `1.0.6` 이다(두 스토어 공개 확인, 사용자 요청). 개정 6 이하와 표는 종전 서술이다.
 
@@ -1802,11 +1918,11 @@ DB 칸 · 제약은 1/3 DB PR(#789, `messages.client_id` + `messages_client_id_u
 | --- | --- |
 | Cloud Run 서비스 | `campus-mate-backend` (asia-northeast3) |
 | 돌고 있는 리비전 | **`campus-mate-backend-00121-his`**(2026-11-13 밤, 트래픽 100%, 태그 `v1113`, main `27bd16bc` — #732 · #733 · #734 서버 코드까지, §4-30, **env 34개**, `PHONE_VERIFICATION_REQUIRED=true` · `MIN_APP_VERSION=1.0.3` 그대로. **되돌림 대상은 `00119-zal`**(`l1113`) — v2 상품 대조만 빠진다). 그 앞 `00117-wiz`(`b1113`). (종전 서술 2026-11-13 저녁: **`campus-mate-backend-00115-daq`**(2026-11-13 저녁, 트래픽 100%, 태그 `p1113`, 사용자 「지금 켜기」 — env 만 바꾼 리비전으로 `PHONE_VERIFICATION_REQUIRED=true` · `MIN_APP_VERSION=1.0.3` 을 더했다, 코드는 `00113-suh` 와 같다, **env 34개**, §2 · §4-29. **되돌림 대상은 `00113-suh`** — 둘 다 꺼진다). 바로 앞 `campus-mate-backend-00113-suh`(2026-11-13, 트래픽 100%, 태그 `a1113`, #725 ~ #728 코드 — 서버 쪽은 #726 · #727 · #728, §4-29, env 32개 그대로, DB 변경 없음. 되돌림 대상은 `00111-veg`). 그 앞 (종전 서술 2026-11-13 오전: **`campus-mate-backend-00111-veg`**(2026-11-13, 트래픽 100%, 태그 `m1113`, 사용자 「배포」 — 서버 PR #722 이미 매칭된 상대 카드 숨김까지, §4-28, DB 변경 없음, env 32개 그대로. **되돌림 대상은 `00109-joz`**, `00110` 이 무엇인지는 전달받지 못했다). 바로 앞 `campus-mate-backend-00109-joz`(2026-11-12 ~ 13, 트래픽 100%, 태그 `b1112`, main `ca52a738`, 사용자 「1. main 가져오고 , db 승인 ,서버배포 ,배너 그림 5장 올리고 목록에 등록하기」 — 홈 배너 `banners` 와 #713 ~ #716 서버 코드가 들어 있다, §4-27. 그때의 되돌림 대상은 `00107-dez`. `00106` · `00108` 이 무엇인지는 전달받지 못했다). **이어 main 의 서버 PR #722(§4-28, 이미 매칭된 상대 카드 숨김)가 `00111-veg` 로 배포됐다** (종전 서술 2026-11-12: **`campus-mate-backend-00105-hol`**(2026-11-11 밤, 트래픽 100%, 사용자 「지금 배포 (추천)」 — #707 문의 알림 메일 제목 · 본문 맨 위에 카테고리 · 닉네임 · 내용까지). 바로 앞은 `00103-bak`(2026-11-11, 사용자 「db 승인하고」로 DB 6개를 적용한 뒤 「지금 배포 (추천)」로 올린 리비전, 되돌림 대상). `00104` 가 무엇인지는 전달받지 못했다. **그 뒤 main 에 들어간 서버 코드 #713 · #714 · #715 · #716(레일 필터)은 배포하지 않았다(§4-26).** (종전 서술 2026-11-11: **`campus-mate-backend-00102-46b`**(2026-11-10 08:49 UTC 에 만들어짐, 트래픽 100%, 서버 배포 ①, 사용자 승인 뒤) — 서버 PR #653(§4-23)까지에 더해 **#686 홈 숫자 기준 미만 숨김 · #683 서버 글자 고침("잠시 후" · 푸시 제목 "학교 인증") · 자기소개 프롬프트의 "졸업생"** 이 들어 있다(2026-11-11 대장 전달). **그 뒤 main 에 들어간 서버 코드(문의 · 댓글 · 문자 인증 · 친구 초대 50/25, PR #687 ~ #689 · #694, §4-25)는 배포하지 않았다.** 바로 앞 리비전은 `00101-bc9`)))) **2026-11-16 개정: 지금 100% 는 `00123-zuw`, 최신 `00125-hub` 는 0%(위 첫 문단 ①).** **개정 2: 최신 0% 는 `00126-noy`(env 33개, #746 · #748 · #754)이고 `00125-hub` 는 대체됐다(위 둘째 문단).** **개정 3(저녁 약 19:52 KST): 지금 100% 는 `00126-noy`(태그 `h1116`, 되돌림 대상 `00123-zuw` 태그 `p1115`) — 위 개정 4.** |
-| 운영 마이그레이션 | **저장소 114개 = 운영 114개, 모두 적용**(2026-11-13 밤 대장 전달). 11-13 에 `20261113030841_social_link_creates_pending_profile`(#724, 소셜 연결 때 프로필 트리거, §4-30)이 적용됐다. (종전 서술 2026-11-13 낮: **저장소 113개 = 운영 113개, 모두 적용**.) 2026-11-12 에 `20261112000000_first_purchase_bonus_100_tier`(#714) · `20261112090000_poll_comment_spam_guard`(#715)가 적용됐고, 이어 `20261112122138_create_home_banners`(원격 version `20261112145756`, 사용자 「1. main 가져오고 , db 승인 ,서버배포 ,배너 그림 5장 올리고 목록에 등록하기」)가 적용됐다(§4-27). 원격 버전이 파일 이름과 다른 것은 `docs/SUPABASE.md` §4 관례(대조는 `name`) (종전 서술 2026-11-12: **저장소 112개, 운영 110개 — 2개가 운영 미적용(사용자 승인 대기)**. 2026-11-11 에 6개 적용(사용자 「db 승인하고」, 합 109개), 2026-11-12 에 `20261112100000_home_stats_exclude_test_school` 적용(사용자 「실제 db 적용해줘 테스트 대학 사라지는거 보게」, MCP `apply_migration`). 미적용 2개는 `20261112000000_first_purchase_bonus_100_tier`(#714) · `20261112090000_poll_comment_spam_guard`(#715) — 순서는 §4-26. 운영 기록의 버전 번호가 파일 이름과 같은지는 확인하지 못했다. (종전 서술 2026-11-11: **103개 적용, 저장소는 109개 — 6개가 운영 미적용(사용자 승인 대기)**. 마지막 적용은 `20261108090000_faq_graduate_certificate`(2026-11-09). 미적용 6개는 `20261110120000` · `20261110200000` · `20261111000000` · `20261111000100` · `20261111000200` · `20261111010000`(§4-25 · `docs/SUPABASE.md` §1 · `docs/ERD.md` 상태줄))) **2026-11-16 개정: 저장소 115개 = 운영 115개, 모두 적용**(`20261115130000_faq_remove_everytime` 포함 — 2026-11-15 17:13 UTC(11-16 02:13 KST) 적용, 대장이 운영 DB 목록을 읽기 전용으로 조회해 확인). 위 "114개" 는 종전 기록이다. |
-| 되돌림 하한 | 기능상 `00063` 아래 금지(§4-4) + `00087` 이전 금지(§4-14). 이미지가 남은 가장 오래된 리비전은 **`00086`**(§4-24 — 배포가 늘수록 올라간다). 되돌리기 전에 그 리비전의 이미지가 창고에 남아 있는지 먼저 확인한다 |
+| 운영 마이그레이션 | **저장소 114개 = 운영 114개, 모두 적용**(2026-11-13 밤 대장 전달). 11-13 에 `20261113030841_social_link_creates_pending_profile`(#724, 소셜 연결 때 프로필 트리거, §4-30)이 적용됐다. (종전 서술 2026-11-13 낮: **저장소 113개 = 운영 113개, 모두 적용**.) 2026-11-12 에 `20261112000000_first_purchase_bonus_100_tier`(#714) · `20261112090000_poll_comment_spam_guard`(#715)가 적용됐고, 이어 `20261112122138_create_home_banners`(원격 version `20261112145756`, 사용자 「1. main 가져오고 , db 승인 ,서버배포 ,배너 그림 5장 올리고 목록에 등록하기」)가 적용됐다(§4-27). 원격 버전이 파일 이름과 다른 것은 `docs/SUPABASE.md` §4 관례(대조는 `name`) (종전 서술 2026-11-12: **저장소 112개, 운영 110개 — 2개가 운영 미적용(사용자 승인 대기)**. 2026-11-11 에 6개 적용(사용자 「db 승인하고」, 합 109개), 2026-11-12 에 `20261112100000_home_stats_exclude_test_school` 적용(사용자 「실제 db 적용해줘 테스트 대학 사라지는거 보게」, MCP `apply_migration`). 미적용 2개는 `20261112000000_first_purchase_bonus_100_tier`(#714) · `20261112090000_poll_comment_spam_guard`(#715) — 순서는 §4-26. 운영 기록의 버전 번호가 파일 이름과 같은지는 확인하지 못했다. (종전 서술 2026-11-11: **103개 적용, 저장소는 109개 — 6개가 운영 미적용(사용자 승인 대기)**. 마지막 적용은 `20261108090000_faq_graduate_certificate`(2026-11-09). 미적용 6개는 `20261110120000` · `20261110200000` · `20261111000000` · `20261111000100` · `20261111000200` · `20261111010000`(§4-25 · `docs/SUPABASE.md` §1 · `docs/ERD.md` 상태줄))) **2026-11-16 개정: 저장소 115개 = 운영 115개, 모두 적용**(`20261115130000_faq_remove_everytime` 포함 — 2026-11-15 17:13 UTC(11-16 02:13 KST) 적용, 대장이 운영 DB 목록을 읽기 전용으로 조회해 확인). 위 "114개" 는 종전 기록이다. **2026-12-01 개정 8: 저장소 123개 = 운영 123개, 모두 적용**(대장 전달 값 — 원격 이력 123개, 마지막 `20261201123001_card_inactive_30_days`. 11-24 에 여섯 개, 12-01 에 `heart_task_reject_open_chat_karrot` · `card_inactive_30_days` 가 더 적용됐다 — 위 "115개" · "114개" 는 종전 기록이다). |
+| 되돌림 하한 | 기능상 `00063` 아래 금지(§4-4) + `00087` 이전 금지(§4-14). 이미지가 남은 가장 오래된 리비전은 **`00086`**(§4-24 — 배포가 늘수록 올라간다). 되돌리기 전에 그 리비전의 이미지가 창고에 남아 있는지 먼저 확인한다. **2026-12-01 개정 8: 되돌림이 필요하면 `00167-sal` → `00165-vig` → `00163-jaq` 순서다(`00167-sal` 을 내리기 전에 광고 job pause). 그 아래 `00159-wef` 보다 낮은 리비전으로는 내리지 않는다 — 앱 1.0.7 이 공개된 뒤라 마감 72시간 규칙이 빠지면 48~72시간 방이 한꺼번에 닫힌다(11-25 대장 메모, 이 문서 담당 미확인).** |
 | 리비전별 되돌림 | **`00126` → `00123`**(되돌림 대상 `00123-zuw`, 태그 `p1115`, 2026-11-16 전환): #746 · #748 · #754 서버 코드가 빠진다 — 무료 하트에 에브리타임 항목이 다시 나오고, 홈이 새 별점 · 칩 판 이전으로 돌아가며, 끊긴 GET 이 다시 500 으로 보인다(§4-31). DB 스키마는 바꾼 것이 없다. **`00121` → `00119`**(대장 전달: 되돌림 대상 `00119-zal`): 구글 결제 v2 상품 대조(#734)만 빠진다(§4-30). **`00119` 아래**: #733 운영 기록 줄, 이어 #732(초대 코드 번호 전 거절 · 탈퇴 정리 통일 · 배치 끝까지 읽기)가 빠진다 — 리비전마다 든 코드는 merge 순서로 읽은 것이다(§4-30). `00115` 아래로 내리면 두 env 도 꺼진다. **`00115` → `00113`**(대장 전달: 되돌림 대상 `00113-suh`): `PHONE_VERIFICATION_REQUIRED` · `MIN_APP_VERSION` 둘이 꺼진다 — 문자 인증 필수와 1.0.2 차단이 풀린다, 코드는 그대로(§2). **`00113` → `00111`**(대장 전달: 되돌림 대상 `00111-veg`): 끊긴 수락 복구 · 관리자 CORS PATCH · 푸시 준비 실패 삼킴 · 문의 계정 한도 · 학교 메일 신선도 · 빈 비밀값 막기 · 나간 방 읽음 404 · 닉네임 읽기 순서 · 답 안 한 문의 1년 정리가 빠지고 의존성이 옛 판(Pillow 12)으로 돌아간다(§4-29). **`00111` → `00109`**(대장 전달: 되돌림 대상 `00109-joz`): 이미 매칭된 상대 카드 숨김(§4-28)만 빠진다. **`00109` → `00107`**(대장 전달: 되돌림 대상 `00107-dez`): 홈 `banners` 가 빠져 앱 1.0.3 은 배너 칸을 숨긴다(§4-27), `00108` 몫은 확인하지 못했다. `00105` → `00103`: #707 문의 알림 메일 요약만 빠진다(대장 전달: 되돌림 대상 `00103-bak`). `00103` 이하는 §4-25 롤백 문단과 아래 줄. `00102` → `00101`: 홈 숫자 기준 미만 숨김 · 글자 고침 · 프롬프트 "졸업생" 만 빠진다(§4-25). `00101` → `00100`: 흡연 칸 감점 규칙만 빠진다(§4-23). `00100` → `00099`: 푸시 고치기 4건만(§4-22). `00099` → `00098`: 후보 1명 무료만(§4-21). `00098` → `00097`: `GET /app/version` 만 사라지고 앱은 막지 않는다(§4-20). `00097` → `00096`: 새벽 4시 취향 단어 다시 채우기(⑥)만(§4-19). `00096` → `00095`: 글 속 취향 부딪힘 감점만(§4-18). `00094` 아래: 첫 카드와 학번 숫자 규칙이 빠진다(§4-17) |
 | 설정 | 약관 동의 판 `2026-10-20` · 홈 리뷰 띠 숨김(`STORE_RATING_COUNT=0` — 앱 1.0.3 의 홈은 띠 자체를 그리지 않는다, §4-27) · 졸업생 스위치 켜짐 · 최대 인스턴스 20 · 로그 보관 30일 · **env 34개**(2026-11-13 `00115-daq` 대장 전달, `00117-wiz` · `00119-zal` · `00121-his` 도 34개 그대로 — `00113-suh` 까지 32개, 11-13 저녁에 두 개를 더했다. 그중 시크릿 수는 확인하지 못했다) · **문자 인증 필수 켜짐(`PHONE_VERIFICATION_REQUIRED=true`) · 강제 업데이트 최소 버전 `1.0.3`(`MIN_APP_VERSION`, 1.0.2 이하는 업데이트 안내 화면으로 막힌다)**, §2 (종전 서술 2026-11-13 오전: "env 32개(`00109` · `00111` 배포 때 그대로 두었다)", 두 값은 꺼짐 · 비어 있음) (종전 서술 2026-11-12: 약관 동의 판 `2026-10-20` · 홈 리뷰 띠 숨김(`STORE_RATING_COUNT=0`) · 졸업생 스위치 켜짐 · 최대 인스턴스 20 · 로그 보관 30일 · env 27개(그중 시크릿 11, §2)) **2026-11-16 개정: 홈 리뷰 띠 env `STORE_RATING_COUNT=0` 은 코드에서 사라졌다(§4-31) — 운영 Cloud Run 에 값이 남아 있는지는 확인하지 못했다. 새 env `PLAY_REPORTS_BUCKET`(이름만 적는다)의 운영 적용 여부도 전달받지 못했다.** **개정 2: `00126-noy`(0%)에는 `PLAY_REPORTS_BUCKET` 이 있고 `STORE_RATING` · `STORE_RATING_COUNT` 가 없다. 운영 100% `00123-zuw` 는 반대다(`STORE_RATING` · `STORE_RATING_COUNT` 둘 다 있음, 버킷 없음, 위 둘째 문단).** **개정 3: 전환 뒤 운영 100% `00126-noy` 는 env 33개(`PLAY_REPORTS_BUCKET` 있음, `STORE_RATING` · `STORE_RATING_COUNT` 없음)다(전환 뒤 대장 재조회).** |
-| Cloud Scheduler | 4개, 전부 OIDC(§4-3) — 카드 지급 `campus-mate-daily-cards` 매일 07:00 · 정리 `campus-mate-cleanup` 매일 04:00 · 채팅 확인 `campus-mate-chat-gate` 매시 정각 · 환불 확인(`/batch/billing-voided`) 매시 30분. 전부 Asia/Seoul · asia-northeast3 |
+| Cloud Scheduler | **2026-12-01 개정 8: 5개 — 아래 4개에 저녁 카드 광고 `campus-mate-card-reminder`(`/batch/card-reminder` 매일 18:00 · 재시도 0, 12-01 생성, 첫 실행 12-02 18:00)가 더해졌다.** (종전 서술: 4개, 전부 OIDC(§4-3) — 카드 지급 `campus-mate-daily-cards` 매일 07:00 · 정리 `campus-mate-cleanup` 매일 04:00 · 채팅 확인 `campus-mate-chat-gate` 매시 정각 · 환불 확인(`/batch/billing-voided`) 매시 30분. 전부 Asia/Seoul · asia-northeast3) |
 | Cloud Tasks 큐 | `avatar-generate`(asia-northeast3) — 재시도 1회(실효상 끔), 동시 처리 5, 호출자 서비스 계정 `avatar-task-invoker`(§4-2) |
 | Storage 버킷 | `avatars`(공개) · `profile-photos` · `student-id-temp` · `heart-task-proofs` · `graduate-cert-temp`(비공개) — 정리 배치와 졸업생 정리가 비운다. 공개 버킷 `university-logos`(마이그레이션 `20261001010000`)와 **`home-banners`**(2026-11-12 `20261112122138`, WebP · 1MB, 홈 배너 그림 5장, §4-27)도 있다 |
 | 애플 서버 알림 URL | 프로덕션 · 샌드박스 V2 등록(§4-10) |

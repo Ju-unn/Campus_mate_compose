@@ -20,10 +20,12 @@ NOTICE_TIMEOUT_SECONDS = 5.0
 
 TASK_TITLE = {"everytime_post": "에브리타임 홍보", "kakao_share": "단톡방 공유"}
 # 앱 문구 파일 frontend/lib/l10n/app_ko.arb billingTaskReject* (heart_task_text.dart HeartTaskRejectReasonText.label)과 글자까지 같다(enum public.heart_task_reject_reason).
+# open_chat_karrot 만 아직 앱에 없다(사용자 12-01 「앱은 다음에 넣고」) — 앱에 넣을 때 이 글자 그대로 ARB 에 더한다.
 REASON_TEXT = {
     "date_missing": "날짜가 안 보여요",
     "not_verified": "게시글·공유가 확인되지 않아요",
     "reused": "이미 쓴 캡처예요",
+    "open_chat_karrot": "오픈채팅 및 당근 공유 금지",  # 2026-12-01 사용자 결정, 글자 그대로
 }
 
 

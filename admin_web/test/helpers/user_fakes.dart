@@ -30,10 +30,11 @@ Map<String, Object?> userRow(
   };
 }
 
-/// 사용자 합계(서버 `/admin/users/totals` 모양) — 개수만
-Map<String, Object?> userTotalsJson({int male = 12, int female = 9, int noGender = 3}) {
+/// 사용자 합계(서버 `/admin/users/totals` 모양) — 개수만. withdrawn 이 null 이면 그 키가 없는 옛 서버 모양.
+Map<String, Object?> userTotalsJson({int male = 12, int female = 9, int noGender = 3, int? withdrawn = 4}) {
   return {
     'gender': {'male': male, 'female': female, 'none': noGender},
+    'withdrawn': ?withdrawn,
     'acquisition_channel': {'everytime': 5, 'instagram': 4, 'friend': 3, 'community': 1, 'other': 2, 'none': 9},
   };
 }

@@ -314,6 +314,10 @@ class AdminWorld:
             if column in params:
                 wanted = None if params[column] == "is.null" else params[column].removeprefix("eq.")
                 rows = [r for r in rows if r[column] == wanted]
+        if "status" in params:  # 합계가 쓰는 eq.<상태> · neq.<상태>
+            op, _, wanted = params["status"].partition(".")
+            assert op in ("eq", "neq"), params["status"]
+            rows = [r for r in rows if (r["status"] == wanted) == (op == "eq")]
         if params.get("id", "").startswith("eq."):
             rows = [r for r in rows if r["id"] == params["id"].removeprefix("eq.")]
         if params.get("id", "").startswith("in."):

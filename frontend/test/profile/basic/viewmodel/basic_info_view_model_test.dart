@@ -6,6 +6,7 @@ import 'package:campus_mate/core/router/onboarding_step_listenable_provider.dart
 import 'package:campus_mate/me/model/repository/me_repository_provider.dart';
 import 'package:campus_mate/me/model/data/my_profile.dart';
 import 'package:campus_mate/me/viewmodel/my_profile_provider.dart';
+import 'package:campus_mate/profile/basic/model/data/nickname_availability.dart';
 import 'package:campus_mate/profile/basic/model/repository/basic_info_repository_provider.dart';
 import 'package:campus_mate/profile/onboarding/model/repository/onboarding_repository_provider.dart';
 import 'package:campus_mate/profile/onboarding/model/data/onboarding_step.dart';
@@ -25,6 +26,7 @@ import '../model/repository/fake_basic_info_repository.dart';
 import '../../onboarding/model/repository/fake_onboarding_repository.dart';
 import '../../../core/analytics/fake_analytics_service.dart';
 import '../../../core/draft/fake_draft_store.dart';
+import '../../../common/input_rules_cases.dart';
 
 const _thisYear = 2026;
 
@@ -85,12 +87,21 @@ void main() {
   });
 
   testWidgets('중복 닉네임이면 인라인 에러를 보여준다', (tester) async {
-    repository.nextAvailabilityResult = const Success(false);
+    repository.nextAvailabilityResult = const Success(NicknameAvailability.taken);
     final vm = container.read(basicInfoViewModelProvider.notifier);
     vm.changeNickname('중복닉네임');
     await tester.pump(const Duration(milliseconds: 350));
     final state = container.read(basicInfoViewModelProvider);
     expect(state.nicknameError, _kind(AppError.nicknameTaken));
+  });
+
+  testWidgets('서버가 금지어(reason)라고 하면 "쓸 수 없는 닉네임" 이다', (tester) async {
+    repository.nextAvailabilityResult = const Success(NicknameAvailability.notAllowed);
+    final vm = container.read(basicInfoViewModelProvider.notifier);
+    vm.changeNickname('관리자');
+    await tester.pump(const Duration(milliseconds: 350));
+    final state = container.read(basicInfoViewModelProvider);
+    expect(state.nicknameError, _kind(AppError.nicknameNotAllowed));
   });
 
   testWidgets('형식이 안 맞으면 서버에 묻지 않고 왜 안 되는지 알려 준다', (tester) async {
@@ -102,6 +113,44 @@ void main() {
     expect(state.nicknameError, _kind(AppError.nicknameInvalid));
     expect(state.nicknameCheck, isNot(NicknameCheck.available));
     expect(repository.checkedNicknames, isEmpty);
+  });
+
+  // 서버 `has_letter_run` 과 같은 표 — 서버는 이 닉네임에 available=false 를 주고 출시된 앱은 "이미 있는 닉네임" 으로 보였다.
+  group('연속 글자 닉네임(서버와 같은 표)', () {
+    for (final nickname in inputRuleCases('nickname', 'letter_run')) {
+      testWidgets('$nickname 은 서버에 묻지 않고 "쓸 수 없는 닉네임" 을 알리고 "다음" 을 끈다', (tester) async {
+        final vm = container.read(basicInfoViewModelProvider.notifier);
+        vm.changeBirthYear('2002');
+        vm.changeHeight('175');
+        vm.changePhoneNumber('01001352468');
+        vm.changeGender('male');
+        await _verifyPhone(vm);
+        vm.changeNickname(nickname);
+        expect(container.read(basicInfoViewModelProvider).canSubmit, isFalse, reason: '디바운스 전에도 꺼져 있어야 한다');
+
+        await tester.pump(const Duration(milliseconds: 350));
+        final state = container.read(basicInfoViewModelProvider);
+        expect(state.nicknameError, _kind(AppError.nicknameNotAllowed));
+        expect(state.canSubmit, isFalse);
+        expect(repository.checkedNicknames, isEmpty);
+      });
+    }
+    for (final nickname in inputRuleCases('nickname', 'pattern_invalid')) {
+      testWidgets('패턴 밖 $nickname 은 종전대로 형식 오류다', (tester) async {
+        container.read(basicInfoViewModelProvider.notifier).changeNickname(nickname);
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(container.read(basicInfoViewModelProvider).nicknameError, _kind(AppError.nicknameInvalid));
+        expect(repository.checkedNicknames, isEmpty);
+      });
+    }
+    for (final nickname in inputRuleCases('nickname', 'accept')) {
+      testWidgets('서버가 받는 $nickname 은 서버에 중복을 묻는다', (tester) async {
+        container.read(basicInfoViewModelProvider.notifier).changeNickname(nickname);
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(container.read(basicInfoViewModelProvider).nicknameError, isNull);
+        expect(repository.checkedNicknames, [nickname]);
+      });
+    }
   });
 
   testWidgets('쓸 수 있는 닉네임이면 성공 문구를 보여준다', (tester) async {
@@ -168,7 +217,7 @@ void main() {
 
   testWidgets('조회가 끝나기 전에 입력이 바뀌면 낡은 결과는 버린다', (tester) async {
     repository.availabilityGate = Completer<void>();
-    repository.nextAvailabilityResult = const Success(false);
+    repository.nextAvailabilityResult = const Success(NicknameAvailability.taken);
     final vm = container.read(basicInfoViewModelProvider.notifier);
 
     vm.changeNickname('가나다');
@@ -371,6 +420,26 @@ void main() {
       final state = container.read(basicInfoViewModelProvider);
       expect(state.error, _rejected('이미 있는 닉네임이에요'));
       expect(state.phoneNumberError, isNull);
+    });
+
+    testWidgets('저장 422 code NICKNAME_NOT_ALLOWED 는 버튼 위가 아니라 닉네임 칸 아래 "쓸 수 없는 닉네임"', (tester) async {
+      repository.nextSubmitResult =
+          const FailureResult(ServerRejectedFailure('이미 있는 닉네임이에요', code: 'NICKNAME_NOT_ALLOWED'));
+      final vm = container.read(basicInfoViewModelProvider.notifier);
+      vm.changeNickname('가나다');
+      await tester.pump(const Duration(milliseconds: 350));
+      vm.changeBirthYear('2002');
+      vm.changeHeight('175');
+      vm.changePhoneNumber('010-0135-2468');
+      vm.changeGender('male');
+      await _verifyPhone(vm);
+
+      await vm.submit();
+
+      final state = container.read(basicInfoViewModelProvider);
+      expect(state.error, isNull);
+      expect(state.nicknameError, _kind(AppError.nicknameNotAllowed));
+      expect(state.canSubmit, isFalse);
     });
   });
 

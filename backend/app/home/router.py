@@ -119,7 +119,7 @@ async def get_home_summary(caller: Caller = Depends(get_verified_caller)) -> dic
     settings, client, profile_id = caller
     repo = HomeRepository(settings.postgrest_url, settings.supabase_service_role_key, client)
 
-    # 앱을 열면 늘 부르는 곳이라 여기서 활동 시각을 남긴다 — 이 값이 안 바뀌면 가입 14일 뒤 카드가 끊긴다.
+    # 앱을 열면 늘 부르는 곳이라 여기서 활동 시각을 남긴다 — 이 값이 안 바뀌면 가입 30일 뒤 카드가 끊긴다.
     # 못 남겨도 홈은 그려야 한다. 다음에 열 때 다시 시도된다.
     try:
         await repo.touch_last_active(profile_id)

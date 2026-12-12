@@ -1,10 +1,11 @@
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.junk_text import has_letter_run
 from app.core.text import has_bad_char, visible
+from app.profile_onboarding.schemas import AcademicStatus
 
 
 class GraduateState(BaseModel):
@@ -40,6 +41,16 @@ class SchoolInfoRequest(BaseModel):
     # 형식(2자리)은 라우터가 me/schemas.py is_valid_student_number 로 보고 문자열 detail 로 거절한다 — 빈 값도 그 문구로 가게
     # min_length 를 두지 않는다(pydantic 422 는 detail 이 목록이라 앱이 "알 수 없는 오류" 를 띄운다).
     student_number: str = Field(max_length=20)
+    # compat(1.0.6): 옛 앱은 신분을 안 보냄(칸 없음 = 안 씀, null 그대로) — MIN_APP_VERSION 1.0.7 뒤 삭제하고 필수로
+    academic_status: AcademicStatus | None = None
+
+    @field_validator("academic_status")
+    @classmethod
+    def _no_null_status(cls, status: str | None) -> str | None:
+        # 칸을 빼는 것(옛 앱)만 허락한다. null 을 실어 보내는 앱은 없다 — 오면 앱 버그다.
+        if status is None:
+            raise ValueError("신분을 골라 주세요")
+        return status
 
 
 def is_valid_department(department: str) -> bool:

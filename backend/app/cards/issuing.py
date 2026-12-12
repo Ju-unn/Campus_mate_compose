@@ -100,7 +100,7 @@ async def issue_first_card(card_repo, matching_repo, now: datetime, rng: random.
                            region_settings: dict) -> bool:
     """가입 뒤 무료 카드를 한 번도 못 받은 사람이 오늘 탭을 열면 지급일을 기다리지 않고 한 장 준다(10-29 사용자 결정 —
     목요일 가입자가 월요일까지 100시간 넘게 빈 화면을 보다 떠난다). 배치와 같은 몫(유료 제안 → 무료 구간)이고 만료는
-    다음 지급 시각이라, 그 뒤로는 배치 순서를 그대로 탄다. 자격은 card_issue_owners() 와 같다(14일 접속은 지금 열었으니 뺀다).
+    다음 지급 시각이라, 그 뒤로는 배치 순서를 그대로 탄다. 자격은 card_issue_owners() 와 같다(30일 접속은 지금 열었으니 뺀다).
     알림은 보내지 않는다 — 이미 화면을 보고 있다.
 
     같은 사람이 동시에 두 번 열거나 배치와 겹쳐도 DB 유일 인덱스(daily_cards_one_free_per_day, 하루 한 장)가 둘째 장을 막는다 —

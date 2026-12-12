@@ -1,6 +1,6 @@
 -- match_candidates 가 jsonb 배열 한 덩어리를 돌려주고, 쉼 기간 · 결정 전 카드 · 매칭된 상대를
 -- "행은 있되 pickable=false" 로 담는지 본다(유료 카드 설계 §3, §7 / 수익모델 재설계 01).
--- 자격 조건(성별 · 지역 · 상태 · 차단 · 자동 가림 · 일시중지 · 접속 15일)은 그대로라서 행 자체가 없어야 한다.
+-- 자격 조건(성별 · 지역 · 상태 · 차단 · 자동 가림 · 일시중지 · 접속 30일 — 12-01, 종전 15일)은 그대로라서 행 자체가 없어야 한다.
 -- 로컬 스택에서 `supabase test db` 로 돌린다. 트랜잭션 안에서만 돌고 rollback 으로 흔적을 남기지 않는다.
 begin;
 
@@ -29,7 +29,7 @@ insert into public.universities (id, name, region_group) values
 --   2110 PAID    결정 전 유료 카드(만료 없음)  → false
 --   아래는 행 자체가 없어야 한다:
 --   2111 BLKD 내가 차단 / 2112 BLKA 나를 차단 / 2113 SUSP 정지 / 2114 HID 자동 가림 / 2115 PAUSED 일시중지
---   2116 STALE 20일 미접속 / 2117 SAMEG 같은 성별(남) / 2118 OTHERR 다른 지역그룹
+--   2116 STALE 31일 미접속 / 2117 SAMEG 같은 성별(남) / 2118 OTHERR 다른 지역그룹
 --   2119 BLKD_REJ 내가 차단 + 쉼 기간(차단이 쉼 기간보다 우선해 행이 없다)
 insert into auth.users (id, email)
 select ('00000000-0000-0000-0000-00000000' || n)::uuid, 'pk-' || n || '@pick.ac.kr'
@@ -54,7 +54,7 @@ where id::text like '00000000-0000-0000-0000-0000000021%';
 
 update public.profiles set auto_hidden_at = now() where id = '00000000-0000-0000-0000-000000002114';
 update public.profiles set matching_paused = true where id = '00000000-0000-0000-0000-000000002115';
-update public.profiles set last_active_at = now() - interval '20 days' where id = '00000000-0000-0000-0000-000000002116';
+update public.profiles set last_active_at = now() - interval '31 days' where id = '00000000-0000-0000-0000-000000002116';
 
 insert into public.profile_vectors (profile_id, self_survey, self_embedding, want_embedding)
 select id, '[1,0,0,0,0,0,0,0]',

@@ -5,7 +5,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(78);
+select plan(79);
 
 -- 준비 --------------------------------------------------------------------
 -- A = ...90(주 사용자), B = ...91(남 — RLS), M = ...92(달 경계), K = ...93(단톡방 3회 · 반려),
@@ -36,8 +36,9 @@ select enum_has_labels('public', 'heart_task', array['everytime_post', 'kakao_sh
   'heart_task 는 everytime_post · kakao_share');                                                            -- 2
 select enum_has_labels('public', 'submission_status', array['submitted', 'approved', 'rejected'],
   'submission_status 는 submitted · approved · rejected');                                                  -- 3
-select enum_has_labels('public', 'heart_task_reject_reason', array['date_missing', 'not_verified', 'reused'],
-  '반려 사유는 정해진 셋(D3)');                                                                              -- 4
+select enum_has_labels('public', 'heart_task_reject_reason',
+  array['date_missing', 'not_verified', 'reused', 'open_chat_karrot'],
+  '반려 사유는 정해진 넷(D3 셋 + 2026-12-01 사용자 결정 open_chat_karrot "오픈채팅 및 당근 공유 금지")');     -- 4
 select ok((select relrowsecurity from pg_class where oid = 'public.heart_task_submissions'::regclass),
   'heart_task_submissions 는 RLS 가 켜져 있다');                                                             -- 5
 select is((select count(*) from pg_policies where tablename = 'heart_task_submissions'), 1::bigint,
@@ -489,6 +490,18 @@ select ok(
        and l.classid::bigint = ((h.k >> 32) & 4294967295) and l.objid::bigint = (h.k & 4294967295)
   ),
   '제출한 적 없는 항목의 락은 잡히지 않는다 — 다른 항목끼리는 서로 막지 않는다'
+);
+
+-- 새 반려 사유 open_chat_karrot(2026-12-01 사용자 「오픈채팅 및 당근 공유 금지 사항 만들어줘」, 마이그레이션 20261201121339):
+-- P 의 검수 중 에브리타임 b1 을 그 사유로 반려하면 학생 쪽 상태가 마지막 사유로 돌려준다.
+update public.heart_task_submissions set status = 'rejected', reject_reason = 'open_chat_karrot'
+ where id = '00000000-0000-0000-0000-0000000000b1';
+select results_eq(
+  $$select last_status::text, last_reject_reason::text
+      from public.heart_task_status('00000000-0000-0000-0000-000000000094', '2026-09-17 12:00:00+09')
+     where task = 'everytime_post'$$,
+  $$values ('rejected', 'open_chat_karrot')$$,
+  '새 반려 사유 open_chat_karrot 도 학생 쪽 상태(heart_task_status)의 마지막 사유로 보인다'
 );
 
 select * from finish();

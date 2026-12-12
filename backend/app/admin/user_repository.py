@@ -74,19 +74,24 @@ class AdminUserRepository(AdminRepository):
         """시험 학교(`universities.region_group = 'e2e'`, 사용자 결정 2026-11-12) id 전부(몇 곳뿐이다)."""
         return [row["id"] for row in await self._rows("universities", {"select": "id", "region_group": "eq.e2e"})]
 
-    async def count_profiles_by(self, column: str, values: tuple[str, ...], exclude_ids: list[str],
-                                exclude_university_ids: list[str]) -> dict[str, int]:
-        """값마다 인원 + null 인원("none"). 관리자와 시험 학교 사람은 빼고, 상태(가입 중 등)는 가리지 않는다.
+    async def count_profiles(self, where: dict[str, str], exclude_ids: list[str], exclude_university_ids: list[str]) -> int:
+        """where(PostgREST 필터)에 맞는 인원. 관리자와 시험 학교 사람은 뺀다.
         학교 없는 사람(학교 메일 인증 전)은 센다 — `universities!inner` 는 그 사람까지 빼므로 학교 id 로 거른다.
-        값마다 count=exact 한 번(묶어 세는 집계는 PostgREST 기본 설정에서 꺼져 있고, 줄을 받아 세면 1000줄 상한에 잘린다)."""
-        base = {"select": "id"}
+        count=exact 로만 센다(묶어 세는 집계는 PostgREST 기본 설정에서 꺼져 있고, 줄을 받아 세면 1000줄 상한에 잘린다)."""
+        params = {"select": "id", **where}
         if exclude_ids:
-            base["id"] = f"not.in.({','.join(exclude_ids)})"
+            params["id"] = f"not.in.({','.join(exclude_ids)})"
         if exclude_university_ids:  # 빈 not.in.() 은 PostgREST 가 거절한다 — 시험 학교가 없으면 거르지 않는다
-            base["or"] = f"(university_id.is.null,university_id.not.in.({','.join(exclude_university_ids)}))"
+            params["or"] = f"(university_id.is.null,university_id.not.in.({','.join(exclude_university_ids)}))"
+        return await self._count("profiles", params)
+
+    async def count_profiles_by(self, column: str, values: tuple[str, ...], exclude_ids: list[str],
+                                exclude_university_ids: list[str], where: dict[str, str] | None = None) -> dict[str, int]:
+        """값마다 인원 + null 인원("none") — 값마다 [count_profiles] 한 번. where 가 없으면 상태를 가리지 않는다."""
         keys = (*values, "none")
         counts = await asyncio.gather(*(
-            self._count("profiles", {**base, column: "is.null" if key == "none" else f"eq.{key}"}) for key in keys))
+            self.count_profiles({**(where or {}), column: "is.null" if key == "none" else f"eq.{key}"},
+                                exclude_ids, exclude_university_ids) for key in keys))
         return dict(zip(keys, counts))
 
     async def count_reports_by_target(self, profile_ids: list[str]) -> dict[str, int]:

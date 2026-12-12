@@ -60,3 +60,27 @@ def test_batch_with_a_scheduler_id_token_runs_the_issuing_pass(monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == {"issued": 0, "no_candidate": 0, "skipped_regions": [], "failed": 0}
+
+
+def test_card_reminder_requires_a_scheduler_id_token():
+    """저녁 카드 광고도 카드 배치와 같은 OIDC 문이다 — 토큰 없이는 한 건도 나가지 않는다."""
+    with TestClient(app) as client:
+        assert client.post("/batch/card-reminder").status_code == 401
+
+
+def test_card_reminder_with_a_scheduler_id_token_returns_counts_only(monkeypatch):
+    """돌려주는 것은 숫자 요약뿐이다(닉네임 · id 목록 없음). 지금 시각이 광고 금지 시간이어도 같은 모양이다."""
+    def fake_verify(token, request, audience):
+        assert audience == AUDIENCE
+        return {"email": SCHEDULER, "email_verified": True}
+
+    monkeypatch.setattr(batch_auth.id_token, "verify_oauth2_token", fake_verify)
+
+    response = _wire(lambda request: httpx.Response(200, json=[])).post(
+        "/batch/card-reminder", headers={"Authorization": "Bearer id-token"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"targets", "sent", "skipped", "failed", "no_visible_card", "outside_ad_hours"}
+    assert all(isinstance(value, int) for value in body.values())

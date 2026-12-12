@@ -414,7 +414,7 @@ class _QueueRow extends StatelessWidget {
 
 /// 정보 카드(pen SuzHP): 폭 328 · 안쪽 24 · 세로 16 · web-surface · web-outline 1 · 모서리 14.
 /// 제목 "제출 정보" 16/700 → 6줄(제출자 · 학교 · 항목 · 사진 · 제출 시각 · 보상, 이름 88 14 web-muted · 사이 12 · 값 14/600) → [승인] + [반려 ▾](Select 200×44) →
-/// (펼침 Rrwiu: 사유 3개 280 · 44씩) → "단축키: 승인 A · 반려 R" 12 web-muted.
+/// (펼침 Rrwiu: 사유 4개 280 · 44씩 — pen 은 3개, 4번째는 2026-12-01 사용자 결정) → "단축키: 승인 A · 반려 R" 12 web-muted.
 class _SubmitInfo extends StatelessWidget {
   const _SubmitInfo({
     required this.item,
@@ -601,14 +601,14 @@ class RejectSelect extends StatelessWidget {
   }
 }
 
-/// 펼친 반려 사유(pen krcn9): 폭 280 · web-surface · web-outline-strong 1 · 모서리 8, 사유 3개 각 44 · 좌우 16 · 14 web-ink · 선 없음.
+/// 펼친 반려 사유(pen krcn9): 폭 280 · web-surface · web-outline-strong 1 · 모서리 8, 사유마다 44 · 좌우 16 · 14 web-ink · 선 없음.
 /// 고르면 바로 반려 요청. 위아래 화살표로 사유 사이를 옮긴다(웹 기본은 화살표가 스크롤이라 여기서 초점 이동으로 묶는다).
 class RejectMenu<T> extends StatelessWidget {
   const RejectMenu({super.key, required this.firstFocus, required this.options, required this.onReject});
 
   final FocusNode firstFocus;
 
-  /// (사유, 줄에 보일 글자) — 인증샷은 3개, 졸업생은 4개
+  /// (사유, 줄에 보일 글자) — 인증샷 · 졸업생 모두 4개
   final List<(T, String)> options;
   final ValueChanged<T> onReject;
 

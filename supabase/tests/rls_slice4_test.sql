@@ -4,13 +4,15 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(22);
+select plan(26);
 
 -- 준비 --------------------------------------------------------------------
 -- A = ...aa(남), B = ...bb(여), P = ...fa(여·일시중지), Q = ...fb(여·무응답 만료 3일 전),
 -- R = ...fc(여·무응답 만료 20일 전 → 다시 후보), S = ...fd(여·10일 전 거절 → 90일 안이라 제외),
 -- T = ...fe(여·100일 전 거절 → 90일이 지나 다시 후보, 2026-09-21 사용자 확정)
 -- U = ...f0(여·A 와 이미 매칭 → 영구 제외), W = ...f1(여·A 가 10일 전 수락 응답 → 90일 제외)
+-- X = ...f2(여·29일 전 접속 → 후보 · 카드 대상), Y = ...f3(여·31일 전 접속 → 둘 다 아님)
+--   미접속 기준 30일(2026-12-01 사용자 「마지막 접속 30일이상으로 늘리고」, 종전 후보 15일 · 카드 14일)
 insert into public.universities (id, name, region_group)
 values ('00000000-0000-0000-0000-000000000001', '테스트대학교', 'seoul');
 
@@ -26,7 +28,9 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000fd', 'm4-s@test.ac.kr'),
   ('00000000-0000-0000-0000-0000000000fe', 'm4-t@test.ac.kr'),
   ('00000000-0000-0000-0000-0000000000f0', 'm4-u@test.ac.kr'),
-  ('00000000-0000-0000-0000-0000000000f1', 'm4-w@test.ac.kr');
+  ('00000000-0000-0000-0000-0000000000f1', 'm4-w@test.ac.kr'),
+  ('00000000-0000-0000-0000-0000000000f2', 'm4-x@test.ac.kr'),
+  ('00000000-0000-0000-0000-0000000000f3', 'm4-y@test.ac.kr');
 
 insert into public.profiles (id, university_id)
 select id, '00000000-0000-0000-0000-000000000001' from auth.users
@@ -50,6 +54,8 @@ update public.profiles set nickname = '너더러' where id = '00000000-0000-0000
 update public.profiles set nickname = '머버서' where id = '00000000-0000-0000-0000-0000000000fe';
 update public.profiles set nickname = '어저처' where id = '00000000-0000-0000-0000-0000000000f0';
 update public.profiles set nickname = '커터퍼' where id = '00000000-0000-0000-0000-0000000000f1';
+update public.profiles set nickname = '고노도' where id = '00000000-0000-0000-0000-0000000000f2';
+update public.profiles set nickname = '로모보' where id = '00000000-0000-0000-0000-0000000000f3';
 
 update public.profiles set
   gender = 'female', status = 'active',
@@ -59,6 +65,10 @@ where id <> '00000000-0000-0000-0000-0000000000aa';
 
 -- 일시중지한 사람
 update public.profiles set matching_paused = true where id = '00000000-0000-0000-0000-0000000000fa';
+
+-- 미접속 경계(30일): X 는 안, Y 는 밖
+update public.profiles set last_active_at = now() - interval '29 days' where id = '00000000-0000-0000-0000-0000000000f2';
+update public.profiles set last_active_at = now() - interval '31 days' where id = '00000000-0000-0000-0000-0000000000f3';
 
 insert into public.profile_vectors (profile_id, self_survey, self_embedding, want_embedding)
 select id, '[1,0,0,0,0,0,0,0]',
@@ -213,11 +223,35 @@ select is(
   0::bigint, '내가 수락 응답을 한 상대는 90일이 지나기 전까지 후보가 아니다'
 );
 
+select is(
+  (select count(*) from jsonb_array_elements(public.match_candidates('00000000-0000-0000-0000-0000000000aa')) e
+    where e ->> 'candidate_id' = '00000000-0000-0000-0000-0000000000f2'),
+  1::bigint, '29일 전에 접속한 사람은 후보다(미접속 기준 30일, 종전 15일)'
+);
+
+select is(
+  (select count(*) from jsonb_array_elements(public.match_candidates('00000000-0000-0000-0000-0000000000aa')) e
+    where e ->> 'candidate_id' = '00000000-0000-0000-0000-0000000000f3'),
+  0::bigint, '31일 전에 접속한 사람은 후보가 아니다'
+);
+
 -- 4. 지급 대상 함수 -----------------------------------------------------------
 select is(
   (select count(*) from public.card_issue_owners()
     where profile_id = '00000000-0000-0000-0000-0000000000fa'),
   0::bigint, '일시중지한 사람은 카드를 받지 않는다'
+);
+
+select is(
+  (select count(*) from public.card_issue_owners()
+    where profile_id = '00000000-0000-0000-0000-0000000000f2'),
+  1::bigint, '29일 전에 접속한 사람도 카드를 받는다(미접속 기준 30일, 종전 14일)'
+);
+
+select is(
+  (select count(*) from public.card_issue_owners()
+    where profile_id = '00000000-0000-0000-0000-0000000000f3'),
+  0::bigint, '31일 전에 접속한 사람은 카드를 받지 않는다'
 );
 
 select * from finish();

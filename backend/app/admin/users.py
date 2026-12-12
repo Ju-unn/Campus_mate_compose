@@ -122,13 +122,17 @@ async def list_users(
 
 @router.get("/totals")
 async def user_totals(caller: AdminCaller = Depends(get_admin_caller)) -> dict:
-    """사용자 화면 위 합계 — 관리자와 시험 학교(테스트대학) 사람을 뺀(가입 중 · 정지 · 탈퇴는 포함) 성별 · 들어온 경로 인원.
+    """사용자 화면 위 합계 — 관리자와 시험 학교(테스트대학) 사람을 뺀 성별 · 탈퇴 · 들어온 경로 인원.
+    성별은 탈퇴한 사람을 빼고(가입 중 · 정지는 포함) 탈퇴는 `withdrawn` 으로 따로 센다(사용자 요청 2026-12-01).
+    들어온 경로는 탈퇴도 센다 — 남 + 여 + 미입력 + 탈퇴 = 경로 합계.
     목록과 달리 시험 학교를 뺀다(사용자 요청 2026-11-17). 개수만 싣는다. `/{user_id}` 보다 먼저 선언해야 "totals" 가 사용자 번호로 읽히지 않는다."""
     repo = _repo(caller)
     admins, schools = await asyncio.gather(repo.admin_ids(), repo.e2e_university_ids())
-    gender, channel = await asyncio.gather(repo.count_profiles_by("gender", GENDERS, admins, schools),
-                                           repo.count_profiles_by("acquisition_channel", CHANNELS, admins, schools))
-    return {"gender": gender, "acquisition_channel": channel}
+    gender, withdrawn, channel = await asyncio.gather(
+        repo.count_profiles_by("gender", GENDERS, admins, schools, where={"status": "neq.withdrawn"}),
+        repo.count_profiles({"status": "eq.withdrawn"}, admins, schools),
+        repo.count_profiles_by("acquisition_channel", CHANNELS, admins, schools))
+    return {"gender": gender, "withdrawn": withdrawn, "acquisition_channel": channel}
 
 
 @router.post("/search")

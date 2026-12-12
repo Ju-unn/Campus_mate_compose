@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:campus_mate/matching/view/rejected_card_actions.dart';
+import 'package:campus_mate/matching/model/data/rejected_card.dart';
 import 'package:campus_mate/account/model/repository/account_repository.dart';
 import 'package:campus_mate/common/widgets/app_lottie_view.dart';
 import 'package:campus_mate/common/widgets/select_chip.dart';
@@ -31,6 +33,8 @@ import 'package:campus_mate/billing/store/view/heart_store_screen.dart';
 import 'package:campus_mate/chat/model/repository/chat_repository_provider.dart';
 import 'package:campus_mate/chat/view/chat_room_screen.dart';
 import 'package:campus_mate/community/model/repository/community_repository_provider.dart';
+import 'package:campus_mate/community/view/notice_list_screen.dart';
+import 'package:campus_mate/community/view/poll_detail_screen.dart';
 import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/common/result.dart';
 import 'package:campus_mate/common/university_logos.dart';
@@ -60,6 +64,7 @@ import 'package:campus_mate/matching/model/repository/card_repository_provider.d
 import 'package:campus_mate/matching/view/acceptance_detail_screen.dart';
 import 'package:campus_mate/matching/view/conversations_screen.dart';
 import 'package:campus_mate/matching/view/match_made_screen.dart';
+import 'package:campus_mate/matching/view/read_only_profile_screen.dart';
 import 'package:campus_mate/me/model/repository/me_repository_provider.dart';
 import 'package:campus_mate/me/model/data/my_profile.dart';
 import 'package:campus_mate/me/view/avatar_regen_pick_screen.dart';
@@ -78,6 +83,7 @@ import 'package:campus_mate/profile/ideal/model/repository/ideal_note_repository
 import 'package:campus_mate/profile/traits/model/repository/survey_repository_provider.dart';
 import 'package:campus_mate/profile/bio/view/bio_screen.dart';
 import 'package:campus_mate/profile/ideal/view/ideal_conditions_screen.dart';
+import 'package:campus_mate/profile/ideal/view/ideal_intro_screen.dart';
 import 'package:campus_mate/profile/ideal/view/ideal_note_screen.dart';
 import 'package:campus_mate/profile/traits/view/survey_screen.dart';
 import 'package:campus_mate/profile/traits/view/tag_picker_screen.dart';
@@ -658,7 +664,67 @@ void main() {
       expect(tester.widget<AcceptanceDetailScreen>(find.byType(AcceptanceDetailScreen)).cardId, _cardId);
     });
 
-    testWidgets('/profiles/:profileId 는 그 사람의 14c 상대 프로필이다', (tester) async {
+    testWidgets('/sent-requests/:cardId 는 그 보낸 신청의 읽기 전용 프로필(pen ig7i2, 제목 "보낸 신청")이다', (tester) async {
+      final router = await pumpRouter(tester);
+
+      router.go('${AppRoutes.sentRequestProfile}/$_cardId');
+      await tester.pumpAndSettle();
+
+      final screen = tester.widget<ReadOnlyProfileScreen>(find.byType(ReadOnlyProfileScreen));
+      expect(screen.cardId, _cardId);
+      expect(screen.title, '보낸 신청');
+      expect(screen.bottomAction, isNull);
+    });
+
+    // 20-5 hhlWE: 거절한 카드 · 프로필 보기 — 제목 "거절한 카드" + 아래 버튼 하나. 받은 신청 출처는 받은 신청 읽기 · [수락하기].
+  testWidgets('/rejected-cards/:cardId 는 거절한 카드 읽기 전용 프로필(제목 "거절한 카드", 아래 [다시 신청하기])이다', (tester) async {
+    final router = await pumpRouter(tester);
+
+    router.go('${AppRoutes.rejectedCardProfile}/$_cardId');
+    await tester.pumpAndSettle();
+
+    final screen = tester.widget<ReadOnlyProfileScreen>(find.byType(ReadOnlyProfileScreen));
+    expect(screen.cardId, _cardId);
+    expect(screen.title, '거절한 카드');
+    expect(screen.readsAcceptance, isFalse);
+    final action = screen.bottomAction! as RejectedProfileAction;
+    expect((action.cardId, action.source), (_cardId, RejectedSource.card));
+  });
+
+  testWidgets('/rejected-cards/:cardId?source=acceptance 는 받은 신청 읽기 · [수락하기] 쪽이다', (tester) async {
+    final router = await pumpRouter(tester);
+
+    router.go('${AppRoutes.rejectedCardProfile}/$_cardId?source=acceptance');
+    await tester.pumpAndSettle();
+
+    final screen = tester.widget<ReadOnlyProfileScreen>(find.byType(ReadOnlyProfileScreen));
+    expect(screen.readsAcceptance, isTrue);
+    expect((screen.bottomAction! as RejectedProfileAction).source, RejectedSource.acceptance);
+  });
+
+  testWidgets('/conversations?tab=rejected 는 대화 탭을 [거절한 카드] 로 연다', (tester) async {
+    final router = await pumpRouter(tester);
+
+    router.go(AppRoutes.conversationsRejected);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<ConversationsScreen>(find.byType(ConversationsScreen)).openRejected, isTrue);
+  });
+
+  testWidgets('/community/notices 는 17g 공지 목록, /community/notices/:id 는 공지 길로 연 17h 상세다(할 일 21)', (tester) async {
+    final router = await pumpRouter(tester);
+
+    router.go(AppRoutes.communityNotices);
+    await tester.pumpAndSettle();
+    expect(find.byType(NoticeListScreen), findsOneWidget);
+
+    router.go('${AppRoutes.communityNotices}/$_cardId');
+    await tester.pumpAndSettle();
+    final detail = tester.widget<PollDetailScreen>(find.byType(PollDetailScreen));
+    expect((detail.pollId, detail.isNotice), (_cardId, true));
+  });
+
+  testWidgets('/profiles/:profileId 는 그 사람의 14c 상대 프로필이다', (tester) async {
       final router = await pumpRouter(tester);
 
       router.go('${AppRoutes.partnerProfile}/$_profileId');
@@ -673,9 +739,12 @@ void main() {
       ('${AppRoutes.chatRoom}/m1', AppRoutes.conversations),
       ('${AppRoutes.cardDetail}/card-1', AppRoutes.today),
       ('${AppRoutes.acceptanceDetail}/card-7', AppRoutes.conversations),
+      ('${AppRoutes.sentRequestProfile}/card-8', AppRoutes.conversations),
+    ('${AppRoutes.rejectedCardProfile}/card-9', AppRoutes.conversations),
       ('${AppRoutes.partnerProfile}/p2', AppRoutes.home),
       ('${AppRoutes.partnerProfile}/${_profileId}x', AppRoutes.home),
       ('${AppRoutes.communityPoll}/p1', AppRoutes.community),
+      ('${AppRoutes.communityNotices}/n1', AppRoutes.communityNotices),
       ('${AppRoutes.friendReviewWrite}/p2', AppRoutes.home),
     ]) {
       testWidgets('UUID 가 아닌 id 의 $path 는 $fallback 로 보낸다', (tester) async {
@@ -691,6 +760,7 @@ void main() {
     for (final path in [
       '${AppRoutes.cardDetail}/$_cardId',
       '${AppRoutes.communityPoll}/${_cardId.toUpperCase()}',
+      '${AppRoutes.communityNotices}/$_cardId',
     ]) {
       testWidgets('UUID id 의 $path 는 그대로 연다', (tester) async {
         final router = await pumpRouter(tester);
@@ -948,6 +1018,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.widget<IdealConditionsScreen>(find.byType(IdealConditionsScreen)).isEditing, isTrue);
+      expect(find.byType(IdealIntroScreen), findsNothing, reason: '프로필 수정 길에는 이상형 들어가기(pen 25-B)가 없다');
     });
 
     for (final kind in TagPickerKind.values) {
@@ -1036,6 +1107,8 @@ void main() {
           // 3c 관문 화면이 읽는 학교명 · 로고(지어낸 값, 로고 없음).
           schoolNameProvider.overrideWithValue(const AsyncData('가나대학교')),
           universityLogosProvider.overrideWith((ref) => const <String, String>{}),
+          // 3c 뷰모델이 졸업생을 미리 고를지 관문 캐시의 인증 방법을 읽는다(1.0.7 1-1).
+          verificationGateRepositoryProvider.overrideWithValue(FakeVerificationGateRepository()),
           cardRepositoryProvider.overrideWithValue(FakeCardRepository()),
           chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
           communityRepositoryProvider.overrideWithValue(FakeCommunityRepository()),
@@ -1048,6 +1121,8 @@ void main() {
           notificationsRepositoryProvider.overrideWithValue(FakeNotificationsRepository()),
           faqRepositoryProvider.overrideWithValue(FakeFaqRepository(const Success(faqFixture))),
           faqCacheProvider.overrideWithValue(FakeFaqCache()),
+          // 02 → 문의하기(21a) — 답장 메일 칸 초기값은 비운다(실제 계정 메일을 읽지 않게).
+          inquiryAccountEmailProvider.overrideWithValue(null),
         ],
       );
       addTearDown(container.dispose);
@@ -1309,6 +1384,7 @@ void main() {
       // 06-1 화살표를 미룬 이유(조각 0~2 편차 2)가 풀렸는지: 서버 답으로 채워 흡연 문항에서 열고, "다음" 한 번은 같은 답을 보낸다.
       testWidgets('06-1 시스템 뒤로 → 설문 흡연 문항에서 열리고, "다음" 한 번이면 같은 답을 다시 저장하고 06-1 로 돌아온다', (tester) async {
         await pumpOnboarding(tester, OnboardingStep.idealConditions);
+        expect(find.byType(IdealIntroScreen), findsOneWidget, reason: '가입 06-1 앞에는 이상형 들어가기(pen 25-B)가 먼저 나온다');
         expect(find.byType(BackExitScope), findsOneWidget, reason: '두 겹이면 같은 뒤로가기에 둘 다 불린다');
         expect(backArrow(), findsOneWidget);
 
@@ -1325,7 +1401,22 @@ void main() {
 
         expect(survey.submittedAnswers, savedOnboardingProfile.surveyAnswers);
         expect(find.byType(IdealConditionsScreen), findsOneWidget);
+        expect(find.byType(IdealIntroScreen), findsNothing, reason: '06-1 에서 뒤로 갔다 다시 오면 들어가기를 다시 보이지 않는다');
         expect(steps.isRevisiting, isFalse);
+      });
+
+      testWidgets('가입 06-1 앞 이상형 들어가기는 혼자 넘어가 06-1 이 되고, 뒤로 겹이 하나다', (tester) async {
+        await pumpOnboarding(tester, OnboardingStep.idealConditions);
+        expect(find.byType(IdealIntroScreen), findsOneWidget);
+        expect(find.byType(IdealConditionsScreen), findsNothing);
+
+        await tester.pump(const Duration(milliseconds: 3100));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(IdealIntroScreen), findsNothing);
+        expect(find.byType(IdealConditionsScreen), findsOneWidget);
+        expect(find.byType(BackExitScope), findsOneWidget, reason: '두 겹이면 같은 뒤로가기에 둘 다 불린다');
+        expect(steps.value, OnboardingStep.idealConditions);
       });
 
       // 계획서 조각 3(269-270줄): 설문 첫 문항의 앱바 · 시스템 뒤로 → 04-6, 종료 안내 없음.
@@ -1556,6 +1647,22 @@ void main() {
       expect(find.byType(VerifyCodeScreen), findsNothing);
       expect(find.text('한 번 더 누르면 종료돼요'), findsNothing);
       expect(exitCalls, 0);
+    });
+
+    // 02 미등록 학교 안내의 "학교 추가 요청하기"(pen RrfFX eshx0) — 학교 메일 관문에서도 문의하기가 열리고, 뒤로 하면 02 로 온다.
+    testWidgets('학교 메일 관문: 02 → 문의하기 push → 뒤로 → 02', (tester) async {
+      final router = await pumpMember(tester, gate: VerificationGate.needsSchoolEmail);
+      expect(find.byType(SignUpScreen), findsOneWidget);
+
+      unawaited(router.push(AppRoutes.inquiry));
+      await tester.pumpAndSettle();
+      expect(find.byType(InquiryScreen), findsOneWidget);
+      expect(find.byType(SignUpScreen), findsNothing);
+
+      await tester.tap(find.byTooltip('뒤로'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SignUpScreen), findsOneWidget);
+      expect(find.byType(InquiryScreen), findsNothing);
     });
 
     testWidgets('메일(extra) 없이 03 으로 가면 02 로 돌려보낸다(_verifyCodeGuard)', (tester) async {

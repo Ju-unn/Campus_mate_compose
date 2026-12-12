@@ -7,7 +7,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(29);
+select plan(31);
 
 -- 준비 (postgres) -------------------------------------------------------------
 -- AD = 관리자(…ad01). 함수가 맨 앞에서 명단을 보므로(admin_assert) auth 계정을 만들고 admin_users 에 넣는다.
@@ -239,6 +239,28 @@ select ok(
         'public.admin_review_heart_task(uuid, uuid, public.submission_status, public.heart_task_reject_reason, inet)', 'execute'),
   '앱 역할에는 실행 권한 자체가 없다'
 );                                                                                                   -- 29
+
+-- 8. 새 반려 사유 open_chat_karrot (service_role) -------------------------------------------------
+-- 2026-12-01 사용자 「오픈채팅 및 당근 공유 금지 사항 만들어줘」. S4 = C 의 단톡방(26번이 세는 대상 id 밖이라 기록 수에 안 섞인다).
+insert into public.heart_task_submissions (id, profile_id, task, storage_paths, reward_hearts)
+values ('00000000-0000-0000-0000-0000000000f4', '00000000-0000-0000-0000-0000000000d2', 'kakao_share', array['d2/f4.jpg'], 25);
+set local role service_role;
+
+select results_eq(
+  $$select r->>'status', r->>'reject_reason'
+      from (select public.admin_review_heart_task('00000000-0000-0000-0000-00000000ad01',
+              '00000000-0000-0000-0000-0000000000f4', 'rejected', 'open_chat_karrot', null) as r) as call$$,
+  $$values ('rejected', 'open_chat_karrot')$$,
+  '새 사유 open_chat_karrot("오픈채팅 및 당근 공유 금지")로도 반려된다'
+);                                                                                                   -- 30
+select results_eq(
+  $$select status::text, reject_reason::text from public.heart_task_submissions
+     where id = '00000000-0000-0000-0000-0000000000f4'$$,
+  $$values ('rejected', 'open_chat_karrot')$$,
+  '표에도 그 사유로 남는다'
+);                                                                                                   -- 31
+
+reset role;
 
 select * from finish();
 rollback;

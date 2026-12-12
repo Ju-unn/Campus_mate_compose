@@ -7,6 +7,7 @@ REASONS = {
     "date_missing": "날짜가 안 보여요",
     "not_verified": "게시글·공유가 확인되지 않아요",
     "reused": "이미 쓴 캡처예요",
+    "open_chat_karrot": "오픈채팅 및 당근 공유 금지",
 }
 TITLES = {"everytime_post": "에브리타임 홍보", "kakao_share": "단톡방 공유"}
 
@@ -21,6 +22,10 @@ def test_result_notice_texts_match_the_pen_table():
     assert result_notice("kakao_share", "rejected", 25, "reused") == ResultNotice(
         "heart_task_rejected", "단톡방 공유 인증이 반려됐어요", "이미 쓴 캡처예요 · 다시 제출해 주세요",
         {"route": "heart_task_retry", "task": "kakao_share", "reason": "reused"})
+    # 2026-12-01 사용자 「오픈채팅 및 당근 공유 금지 사항 만들어줘」 — 글자는 사용자가 고른 그대로
+    assert result_notice("kakao_share", "rejected", 25, "open_chat_karrot") == ResultNotice(
+        "heart_task_rejected", "단톡방 공유 인증이 반려됐어요", "오픈채팅 및 당근 공유 금지 · 다시 제출해 주세요",
+        {"route": "heart_task_retry", "task": "kakao_share", "reason": "open_chat_karrot"})
 
 
 @pytest.mark.parametrize("task", TITLES)
