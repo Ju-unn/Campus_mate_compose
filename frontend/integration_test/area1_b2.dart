@@ -92,6 +92,9 @@ Future<void> _settingsWithdraw(WidgetTester tester) async {
   await tap(tester, button('탈퇴하기'));
   await pumpUntil(tester, find.text('정말 떠나시나요?'), timeout: const Duration(seconds: 5));
   await tap(tester, button('영구 삭제'));
+  // 17 탈퇴 사유(1.0.9) — 아무것도 안 고르고 「다음」(= 건너뜀).
+  await pumpUntil(tester, find.text('떠나시는 이유를 알려 주세요'), timeout: const Duration(seconds: 5));
+  await tap(tester, button('다음'));
   await pumpUntil(tester, find.text('정말 삭제할까요?'), timeout: const Duration(seconds: 5));
 }
 
