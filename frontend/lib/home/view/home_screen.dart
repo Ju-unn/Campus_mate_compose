@@ -272,7 +272,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with MeToastHost<HomeSc
   }
 
   /// 요약 블록(레일 · 배너 슬라이드 · 링크 칸 · 리뷰 띠 · 참여 대학 · 완성도 카드, 시안 A 11-16). 블록 사이는 모두 24. 숨는 블록(배너 0장,
-  /// 스토어 없는 기기의 리뷰 띠, 완성도 100)은 위 여백째 빠진다. 숫자 3칸은 사용자 결정(11-12)으로 뺐다 — 서버 칸은 옛 앱이 읽어 그대로 있다.
+  /// 스토어 없는 기기의 리뷰 띠, 완성도 100)은 위 여백째 빠진다. 숫자 3칸은 11-12 에 뺐다가 1.0.9(pen 28-A)에 링크 칸 위로 되살렸다 — 셋 다 0 이면 숨는다(HomeGrid).
   /// [animate] 면 블록마다 투명 · 아래 8 에서 40ms 간격으로 올라온다(DESIGN §7 standard, 처음 받을 때만).
   List<Widget> _summarySections(
     HomeSummary summary, {
@@ -296,6 +296,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with MeToastHost<HomeSc
       // 이벤트 칸이 빠져 9b-1 이벤트 화면(`/events`)으로 가는 길은 없다 — 화면 · 경로는 그대로 둔다(사용자 결정 11-12 「두기」).
       // 문의하기 칸은 에브리타임 칸 자리다(사용자 「메인에 … "에브리타임" -> 삭제」 · 시안 「A로 하고」 11-16) — 앱 안 문의 화면.
       HomeGrid(
+        deliveredCards: summary.deliveredCards,
+        signups: summary.signups,
+        conversationsStarted: summary.conversationsStarted,
         onInstagram: () => _openExternal(instagramLink),
         onInquiry: () => unawaited(context.push(AppRoutes.inquiry)),
       ),

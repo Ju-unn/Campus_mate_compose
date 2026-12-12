@@ -6,14 +6,27 @@ import 'package:campus_mate/core/theme/app_icons.dart';
 import 'package:campus_mate/core/theme/app_radius.dart';
 import 'package:campus_mate/core/theme/app_spacing.dart';
 import 'package:campus_mate/core/theme/app_typography.dart';
+import 'package:campus_mate/home/view/stat_tile.dart';
 import 'package:flutter/material.dart';
 
-/// 09b 링크 칸 줄 — pen 홈 시안 A `TdmIQ`(2026-11-16 사용자 「A로 하고」): 인스타그램 · 문의하기 2칸이 반반, 사이 8, 높이 80
+/// 09b 칸 묶음 — pen HomeTileGrid v2 `R62HQ`(28-A 인스턴스 `RhwwQ`): 위 통계 줄 `X5WJO`(칸 104×112) → 8 → 링크 칸 줄.
+/// 링크 칸 줄은 홈 시안 A `TdmIQ`(2026-11-16 사용자 「A로 하고」): 인스타그램 · 문의하기 2칸이 반반, 사이 8, 높이 80
 /// (앱은 화면 폭에 맞춘다). 문의하기는 11-12 의 에브리타임 칸 자리다(사용자 「메인에 … "에브리타임" -> 삭제」).
-/// 감싸는 바탕 · 여백은 없고 칸마다 흰 바탕을 칠한다(링크 칸 `F4rC8g`). 요약이 없으면(조회 중 · 실패) 홈 화면이 통째로 숨긴다.
+/// 통계는 0 인 칸을 숨기고 남은 칸이 폭을 나누며, 셋 다 0 이면(서버 문턱 `HOME_STATS_MIN_SIGNUPS` 아래 · 옛 서버) 줄과 아래 여백째 빠진다(DESIGN §8.9 규칙 4).
+/// 감싸는 바탕 · 여백은 없고 칸마다 흰 바탕을 칠한다(링크 칸 `F4rC8g`, 통계 칸 `BeClX`). 요약이 없으면(조회 중 · 실패) 홈 화면이 통째로 숨긴다.
 class HomeGrid extends StatelessWidget {
-  const HomeGrid({required this.onInstagram, required this.onInquiry, super.key});
+  const HomeGrid({
+    required this.deliveredCards,
+    required this.signups,
+    required this.conversationsStarted,
+    required this.onInstagram,
+    required this.onInquiry,
+    super.key,
+  });
 
+  final int deliveredCards;
+  final int signups;
+  final int conversationsStarted;
   final VoidCallback onInstagram;
 
   /// 앱 안 문의하기 화면(`/settings/inquiry`)으로 간다.
@@ -21,35 +34,55 @@ class HomeGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final stats = [
+      if (deliveredCards > 0)
+        StatTile(icon: AppIcon3d.send, zoom: 1.25, value: _thousands(deliveredCards), label: context.l10n.homeGridStatDelivered),
+      if (signups > 0)
+        StatTile(icon: AppIcon3d.join, zoom: 1.16, value: _thousands(signups), label: context.l10n.homeGridStatSignups),
+      if (conversationsStarted > 0)
+        StatTile(icon: AppIcon3d.chat, value: _thousands(conversationsStarted), label: context.l10n.homeGridStatConversations),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (stats.isNotEmpty) ...[_row(stats), const SizedBox(height: AppSpacing.xs)],
+        _row([
+          _LinkTile(
+            art: _logo('assets/images/brand-instagram-v1.webp'),
+            label: context.l10n.homeGridInstagram,
+            semanticLabel: context.l10n.homeGridInstagramSemantics,
+            onTap: onInstagram,
+          ),
+          _LinkTile(
+            // pen `Rb8A3` 3D help — 인스타그램 로고와 같은 28.
+            art: const Icon3d(AppIcon3d.help, size: _artSize),
+            label: context.l10n.homeGridInquiry,
+            semanticLabel: context.l10n.homeGridInquiry,
+            onTap: onInquiry,
+            // 앱 안 화면으로 가니 "밖으로" 칩을 달지 않는다.
+            external: false,
+          ),
+        ]),
+      ],
+    );
+  }
+
+  /// 칸이 같은 폭을 나눠 갖는 한 줄, 사이 8. 글자를 키워 한 칸이 늘어나면 옆 칸 높이도 같이 맞춘다.
+  static Widget _row(List<Widget> tiles) {
     return IntrinsicHeight(
-      // 글자를 키워 한 칸이 늘어나면 옆 칸 높이도 같이 맞춘다.
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: _LinkTile(
-              art: _logo('assets/images/brand-instagram-v1.webp'),
-              label: context.l10n.homeGridInstagram,
-              semanticLabel: context.l10n.homeGridInstagramSemantics,
-              onTap: onInstagram,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: _LinkTile(
-              // pen `Rb8A3` 3D help — 인스타그램 로고와 같은 28.
-              art: const Icon3d(AppIcon3d.help, size: _artSize),
-              label: context.l10n.homeGridInquiry,
-              semanticLabel: context.l10n.homeGridInquiry,
-              onTap: onInquiry,
-              // 앱 안 화면으로 가니 "밖으로" 칩을 달지 않는다.
-              external: false,
-            ),
-          ),
+          for (final (index, tile) in tiles.indexed) ...[
+            if (index > 0) const SizedBox(width: AppSpacing.xs),
+            Expanded(child: tile),
+          ],
         ],
       ),
     );
   }
+
+  static String _thousands(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
 
   /// 링크 칸 그림 28(그림 원 40 안, 두 칸 같은 크기).
   static const double _artSize = 28;

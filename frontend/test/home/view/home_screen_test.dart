@@ -459,15 +459,24 @@ void main() {
     }
   });
 
-  testWidgets('숫자 3칸은 홈에서 빠졌다 — 요약에 값이 있어도 그리지 않는다(사용자 결정 11-12)', (tester) async {
+  // 1.0.9 pen 28-A(`RhwwQ` 통계 줄 `X5WJO` 켜짐): 11-12 에 뺀 숫자 3칸을 링크 칸 위에 되살린다.
+  testWidgets('숫자 3칸 — 요약 값을 천 단위 쉼표로 링크 칸 위에 그린다(1.0.9 pen 28-A)', (tester) async {
     penFrame(tester);
     await pump(tester);
     await tester.drag(_mainList, const Offset(0, -400));
     await tester.pump(const Duration(seconds: 1));
 
-    for (final gone in ['1,234,567', '862', '391', '전달된 카드', '가입 수', '시작된 대화']) {
-      expect(find.text(gone), findsNothing, reason: gone);
+    for (final shown in ['1,234,567', '862', '391', '전달된 카드', '가입 수', '시작된 대화']) {
+      expect(find.descendant(of: find.byType(HomeGrid), matching: find.text(shown)), findsOneWidget, reason: shown);
     }
+  });
+
+  testWidgets('숫자 3칸 — 서버가 셋 다 0 을 주면(문턱 아래) 통계 줄 없이 링크 칸만 남는다', (tester) async {
+    penFrame(tester);
+    await pump(tester, result: Success(summaryWith(delivered: 0, signups: 0, conversations: 0)));
+
+    expect(find.text('전달된 카드'), findsNothing);
+    expect(tester.getSize(find.byType(HomeGrid)), const Size(328, 80));
   });
 
   // 리뷰 띠 되살리기(2026-11-15 사용자 「링크 있으니깐 리뷰 살리기 가능하지 않나?」, pen 시안 A `TdmIQ` · 마스터 `L7wKi`):
@@ -953,6 +962,8 @@ void main() {
     Future<void> pumpNudge(WidgetTester tester, List<ProfileCompletionItem> missing) async {
       penFrame(tester);
       await pump(tester, result: Success(summaryWith(missing: missing)));
+      // 통계 줄(1.0.9)로 카드가 아래로 밀려 큰 글자에서는 아직 안 지어졌을 수 있다 — 지어질 때까지 내린다.
+      await tester.scrollUntilVisible(card(), 200, scrollable: _mainList);
       await tester.ensureVisible(card());
       await tester.pump(const Duration(seconds: 1));
     }
@@ -1201,7 +1212,7 @@ void main() {
   }
 
   // 시안 A `TdmIQ`(11-16): hero → 24 → 레일 제목(25) → 10 → 레일 → 24 → [배너] → 24 → 링크 칸(328×80) → 24 → 리뷰 띠(64) → 24 →
-  // 참여 대학 제목(25) → 8 → 칩 → 24 → 완성도 카드. 숫자 3칸은 사용자 결정(11-12)으로 뺐다.
+  // 참여 대학 제목(25) → 8 → 칩 → 24 → 완성도 카드. 링크 칸 위에 숫자 3칸(112) + 8 이 붙어 칸 묶음이 328×200(1.0.9 pen 28-A).
   testWidgets('블록 사이 — hero 아래 24 에 레일 제목 · 블록마다 24 · 대학 제목 아래 8 에 칩 · 칩 아래 24 에 완성도 카드', (tester) async {
     penFrame(tester);
     await pump(tester);
@@ -1217,16 +1228,16 @@ void main() {
     expect(railTitle.top - hero.bottom, 24);
     expect(rail.top - railTitle.bottom, 10);
     expect(grid.top - rail.bottom, 24);
-    expect(grid.size, const Size(328, 80));
+    expect(grid.size, const Size(328, 200));
     expect(review.top - grid.bottom, 24);
     expect(campusTitle.top - review.bottom, 24);
     expect(tag.top - campusTitle.bottom, 8);
     expect(card.top - tester.getRect(find.byType(Tag).last).bottom, 24);
   });
 
-  // 위 간격으로 셈한 좌표(앱바 56 포함). 배너 없음: hero 64~224 · 레일 제목 248(25) · 레일 283~423 · 링크 칸 447~527 ·
-  // 리뷰 띠 551~615 · 대학 639(25) · 칩 672 · 완성도 724(칩 없는 카드 58). 배너 있음: 배너 447~647(그림 184 + 10 + 점 6) ·
-  // 링크 칸 671~751 · 리뷰 띠 775 · 대학 863.
+  // 위 간격으로 셈한 좌표(앱바 56 포함). 배너 없음: hero 64~224 · 레일 제목 248(25) · 레일 283~423 · 칸 묶음 447~647(숫자 112 + 8 + 링크 80) ·
+  // 리뷰 띠 671~735 · 대학 759(25) · 칩 792 · 완성도 844(칩 없는 카드 58). 배너 있음: 배너 447~647(그림 184 + 10 + 점 6) ·
+  // 칸 묶음 671~871 · 리뷰 띠 895 · 대학 983.
   testWidgets('좌표 — 배너 없음 · 있음', (tester) async {
     penFrame(tester);
     await pump(tester);
@@ -1236,17 +1247,21 @@ void main() {
     expect(tester.getSize(find.text('지금 함께 있는 사람들')).height, 25);
     expect(tester.getRect(find.byType(MosaicRail)).top, 283);
     expect(tester.getRect(find.byType(MosaicRail)).bottom, 423);
-    expect(tester.getRect(find.byType(HomeGrid)), const Rect.fromLTWH(16, 447, 328, 80));
-    expect(tester.getRect(find.byKey(homeReviewStripKey)), const Rect.fromLTWH(16, 551, 328, 64));
-    expect(tester.getRect(find.text('참여 중인 대학')).top, 639);
-    expect(tester.getRect(find.byType(Tag).first).top, 672);
-    expect(tester.getRect(find.byKey(homeProfileNudgeKey)), const Rect.fromLTWH(16, 724, 328, 58));
+    expect(tester.getRect(find.byType(HomeGrid)), const Rect.fromLTWH(16, 447, 328, 200));
+    expect(tester.getRect(find.byKey(homeReviewStripKey)), const Rect.fromLTWH(16, 671, 328, 64));
+    expect(tester.getRect(find.text('참여 중인 대학')).top, 759);
+    expect(tester.getRect(find.byType(Tag).first).top, 792);
+    expect(tester.getRect(find.byKey(homeProfileNudgeKey)), const Rect.fromLTWH(16, 844, 328, 58));
 
     await pump(tester, result: const Success(withBanners));
     expect(tester.getRect(find.byType(HomeBannerCarousel)), const Rect.fromLTWH(16, 447, 328, 200));
-    expect(tester.getRect(find.byType(HomeGrid)), const Rect.fromLTWH(16, 671, 328, 80));
-    expect(tester.getRect(find.byKey(homeReviewStripKey)).top, 775);
-    expect(tester.getRect(find.text('참여 중인 대학')).top, 863);
+    expect(tester.getRect(find.byType(HomeGrid)), const Rect.fromLTWH(16, 671, 328, 200));
+    // 리뷰 띠(895) · 대학(983)은 칸 묶음이 커져 아직 안 지어진다 — 내려서 칸 묶음 기준으로 같은 거리를 본다.
+    await tester.drag(_mainList, const Offset(0, -200));
+    await tester.pump();
+    final grid = tester.getRect(find.byType(HomeGrid));
+    expect(tester.getRect(find.byKey(homeReviewStripKey)).top - grid.top, 895 - 671);
+    expect(tester.getRect(find.text('참여 중인 대학')).top - grid.top, 983 - 671);
   });
 
   testWidgets('바로가기 줄은 없다 — hero 다음이 바로 레일이다(사용자 결정 10-15)', (tester) async {
