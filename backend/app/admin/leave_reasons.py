@@ -47,9 +47,16 @@ def _summary(rows: list[dict]) -> dict:
 @router.get("")
 async def get_leave_reasons(days: int | None = Query(None), now: datetime = Depends(get_now),
                             caller: AdminCaller = Depends(get_admin_caller)) -> dict:
-    """days = 30 · 90(오늘 포함 한국 날짜로 그만큼) · 없음(전체)."""
+    """days = 30 · 90(오늘 포함 한국 날짜로 그만큼) · 없음(전체).
+
+    previous_total = 바로 앞 같은 길이 기간의 줄 수(전체면 null). 두 기간을 한 번에 읽어 날짜 글자로 나눈다.
+    """
     if days is not None and days not in PERIODS:
         raise HTTPException(status_code=422, detail=errors.INVALID_INPUT)
-    since = f"{now.astimezone(SEOUL).date() - timedelta(days=days - 1)}" if days else None
     repo = LeaveReasonRepository(caller.settings.postgrest_url, caller.settings.supabase_service_role_key, caller.client)
-    return _summary(await repo.leave_reasons(since))
+    if not days:
+        return {**_summary(await repo.leave_reasons(None)), "previous_total": None}
+    start = now.astimezone(SEOUL).date() - timedelta(days=days - 1)
+    rows = await repo.leave_reasons(f"{start - timedelta(days=days)}")
+    current = [r for r in rows if r["withdrawn_on"] >= f"{start}"]
+    return {**_summary(current), "previous_total": len(rows) - len(current)}

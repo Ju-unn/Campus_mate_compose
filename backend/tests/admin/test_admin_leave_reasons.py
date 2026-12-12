@@ -63,22 +63,50 @@ def test_others_are_newest_first_capped_at_fifty_and_only_written_ones(client, w
     assert dates == sorted(dates, reverse=True) and dates[0] == "2026-10-18"
 
 
-@pytest.mark.parametrize(("days", "since"), [(30, "2026-09-19"), (90, "2026-07-21")])
-def test_days_counts_only_the_last_kst_days_including_today(client, world, days, since):
+@pytest.mark.parametrize(("days", "since", "previous_since"),
+                         [(30, "2026-09-19", "2026-08-20"), (90, "2026-07-21", "2026-04-22")])
+def test_days_counts_only_the_last_kst_days_including_today(client, world, days, since, previous_since):
     world.leave_reasons = [_row(1, "cost", on=since), _row(2, "cost", on="2026-07-20"), _row(3, None)]
 
     body = client.get(f"{URL}?days={days}", headers=ADMIN_HEADERS).json()
 
     assert body["total"] == 2
+    # 직전 기간까지 한 번에 읽는다(read_all_pages 한 벌) — 나누기는 서버가
     query = world.calls("GET", "/rest/v1/withdrawal_reasons")[0].url.params
-    assert query["withdrawn_on"] == f"gte.{since}"
+    assert query["withdrawn_on"] == f"gte.{previous_since}"
     assert query["select"] == "id,reason,other_text,withdrawn_on"
+
+
+def test_previous_total_counts_the_thirty_days_right_before_with_exact_edges(client, world):
+    """오늘 10-18 · 30일: 지금 = 09-19~10-18, 직전 = 08-20~09-18(양 끝 포함). 건너뜀(null)도 센다."""
+    world.leave_reasons = [_row(1, "cost", on="2026-08-19"),  # 직전 기간 하루 앞 — 안 셈
+                           _row(2, "cost", on="2026-08-20"),  # 직전 첫날
+                           _row(3, None, on="2026-09-18"),    # 직전 마지막날(건너뜀)
+                           _row(4, "privacy", on="2026-09-19")]  # 지금 첫날
+
+    body = client.get(f"{URL}?days=30", headers=ADMIN_HEADERS).json()
+
+    assert body["previous_total"] == 2
+    assert body["total"] == 1 and _counts(body)["cost"] == 0 and _counts(body)[None] == 0
+
+
+def test_previous_total_for_ninety_days(client, world):
+    """90일: 지금 = 07-21~10-18, 직전 = 04-22~07-20."""
+    world.leave_reasons = [_row(1, "cost", on="2026-04-21"), _row(2, "cost", on="2026-04-22"),
+                           _row(3, "other", on="2026-07-20", text="글"), _row(4, "cost", on="2026-07-21")]
+
+    body = client.get(f"{URL}?days=90", headers=ADMIN_HEADERS).json()
+
+    assert body["previous_total"] == 2
+    assert body["total"] == 1 and body["others"] == []
 
 
 def test_without_days_everything_is_counted(client, world):
     world.leave_reasons = [_row(1, "cost", on="2025-01-01"), _row(2, "privacy")]
 
-    assert client.get(URL, headers=ADMIN_HEADERS).json()["total"] == 2
+    body = client.get(URL, headers=ADMIN_HEADERS).json()
+
+    assert body["total"] == 2 and body["previous_total"] is None
     assert "withdrawn_on" not in world.calls("GET", "/rest/v1/withdrawal_reasons")[0].url.params
 
 
