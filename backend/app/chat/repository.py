@@ -3,9 +3,11 @@ from datetime import datetime
 from uuid import UUID
 
 import httpx
+from fastapi import HTTPException
 
 from app.chat.realtime import Broadcaster
-from app.core.http import raise_for_status
+from app.core import errors
+from app.core.http import error_code, raise_for_status
 from app.core.postgrest import PostgrestRepository, read_all_pages
 
 logger = logging.getLogger(__name__)
@@ -24,6 +26,18 @@ _MATCH_COLUMNS = "id,profile_a,profile_b,created_at,trust_passed_at,chat_closed_
 # profiles(status): 정지는 left_at 을 찍지 않고 조회 시점에 가른다(조각 6, chat/gate.is_gone).
 _PARTICIPANT_COLUMNS = "profile_id,trust_response,left_at,last_read_at,profiles(status)"
 _MESSAGE_COLUMNS = "id,sender_id,kind,body,created_at"
+# 우리 통할까? 함수가 raise 하는 P0001 메시지 → 문구(설계 §5). 둘 다 409 다.
+_PAIR_GAME_REFUSALS = {
+    "pair_game_weekly_limit": errors.PAIR_GAME_WEEKLY_LIMIT,
+    "pair_game_closed": errors.PAIR_GAME_CLOSED,
+}
+
+
+def _raise_for_pair_game(response: httpx.Response, conflict_detail: str) -> None:
+    """P0001 은 메시지로 가르고, 23505(이미 있음 · 이미 답함)는 부르는 쪽 문구로 409."""
+    if error_code(response) == "P0001" and (detail := _PAIR_GAME_REFUSALS.get(response.json().get("message"))):
+        raise HTTPException(status_code=409, detail=detail)
+    raise_for_status(response, conflict_detail=conflict_detail)
 
 
 class ChatRepository(PostgrestRepository):
@@ -293,6 +307,90 @@ class ChatRepository(PostgrestRepository):
             # 잘리지는 않지만 매시 읽는 양이 이만큼이다 — 나간 방이 쌓인 것이다. 조회를 나누거나 정리할 때가 됐다.
             logger.warning("열린 매칭이 상한 %s 에 닿았다(%s개) — 배치를 나눌 때가 됐다", warn_at, len(rows))
         return rows
+
+    # 우리 통할까? -----------------------------------------------------------
+    # 세 표(pair_games · pair_game_answers · pair_game_questions)는 서버만 읽는다(RLS 정책 없음, 설계 §4).
+    async def fetch_pair_game(self, match_id: UUID | str) -> dict | None:
+        """이 방의 한 판(한 방 한 판 — match_id 유일). 없으면 None."""
+        rows = await self._rows("pair_games", {
+            "match_id": f"eq.{match_id}",
+            "select": "id,match_id,started_by,question_ids,created_at,expires_at,finished_at",
+        })
+        return rows[0] if rows else None
+
+    async def count_pair_game_starts(self, profile_id: UUID | str, since: datetime, cap: int) -> int:
+        """since 뒤 이 사람이 시작한 판 수(cap 까지만 센다). DB start_pair_game 처럼 방 · 상태와 상관없이 started_by 로 센다.
+        위 경계(다음 주 월요일)는 두지 않는다 — 판의 created_at 은 시작한 순간의 서버 시각이라 지금보다 뒤인 판이 없다."""
+        return len(await self._rows("pair_games", {
+            "started_by": f"eq.{profile_id}", "created_at": f"gte.{since.isoformat()}",
+            "select": "id", "limit": str(cap),
+        }))
+
+    async def fetch_pair_game_answers(self, game_id: UUID | str) -> list[dict]:
+        return await self._rows("pair_game_answers", {
+            "game_id": f"eq.{game_id}", "select": "profile_id,question_id,choice",
+        })
+
+    async def fetch_pair_game_questions(self, ids: list[int] | None = None) -> list[dict]:
+        """ids 의 질문(순서는 부르는 쪽이 맞춘다). ids 가 없으면 지금 쓰는(active) 질문 전부 — 100줄이라 한 번에 읽는다."""
+        params = {"select": "id,topic,option_a,option_b,active"}
+        params.update({"id": f"in.({','.join(map(str, ids))})"} if ids else {"active": "is.true"})
+        return await self._rows("pair_game_questions", params)
+
+    async def fetch_pair_game_seen(self, profile_ids: list[str]) -> dict[int, datetime]:
+        """질문 id → 두 사람 중 누군가 마지막으로 답한 시각. 시작한 사람은 시작할 때 답하므로 "본 질문" 이 곧 "답한 질문" 이다.
+
+        shortcut: PostgREST 한 번 읽기(최대 1000줄 = 두 사람 합쳐 200판)에서 잘리면 가장 오래된 것부터 빠진다 —
+        빠진 질문은 "안 본 것" 으로 보여 다시 나올 수 있다. 그만큼 하는 사람이 생기면 질문별 max 를 DB 에서 묶는다."""
+        rows = await self._rows("pair_game_answers", {
+            "profile_id": f"in.({','.join(profile_ids)})",
+            "select": "question_id,created_at", "order": "created_at.desc",
+        })
+        seen: dict[int, datetime] = {}
+        for row in rows:
+            seen.setdefault(row["question_id"], datetime.fromisoformat(row["created_at"]))
+        return seen
+
+    async def fetch_pair_game_hearts(self, game_id: UUID | str, profile_id: UUID | str) -> int:
+        """이 판으로 이 사람이 받은 하트(주간 한도에 걸렸으면 0). 결과 카드의 하트 줄이 이 값이다."""
+        rows = await self._rows("heart_transactions", {
+            "profile_id": f"eq.{profile_id}", "reason": "eq.pair_game", "ref_id": f"eq.{game_id}",
+            "select": "amount",
+        })
+        return sum(row["amount"] for row in rows)
+
+    async def start_pair_game(self, match_id: UUID | str, profile_id: UUID | str, question_ids: list[int],
+                              choices: list[str], now: datetime) -> None:
+        """게임 + 내 답 5줄 + 시작 줄을 DB 한 트랜잭션에서. 이 방에 이미 판이 있으면(둘이 거의 동시에 시작) 409."""
+        response = await self._post("rpc/start_pair_game", json={
+            "p_match_id": str(match_id), "p_profile_id": str(profile_id), "p_question_ids": question_ids,
+            "p_choices": choices, "p_now": now.isoformat(),
+        })
+        _raise_for_pair_game(response, conflict_detail=errors.PAIR_GAME_STARTED)
+
+    async def finish_pair_game(self, game_id: UUID | str, profile_id: UUID | str, choices: list[str],
+                               now: datetime) -> None:
+        """내 답 5줄 + 끝 표시 + 결과 줄 + 하트(주간 한도 안이면)를 한 트랜잭션에서. 이미 답했으면 409."""
+        response = await self._post("rpc/finish_pair_game", json={
+            "p_game_id": str(game_id), "p_profile_id": str(profile_id), "p_choices": choices,
+            "p_now": now.isoformat(),
+        })
+        _raise_for_pair_game(response, conflict_detail=errors.PAIR_GAME_ALREADY_ANSWERED)
+
+    async def fetch_pair_games_to_remind(self, started_before: datetime, now: datetime) -> list[dict]:
+        """시작한 지 24시간이 지났고 아직 안 끝났고 알림도 안 간 판 + 방 상태(매시 배치용)."""
+        return await self._rows("pair_games", {
+            "reminded_at": "is.null", "finished_at": "is.null",
+            "created_at": f"lte.{started_before.isoformat()}", "expires_at": f"gt.{now.isoformat()}",
+            "select": "id,match_id,started_by,"
+                      "matches(chat_closed_at,match_participants(profile_id,left_at,profiles(status)))",
+        })
+
+    async def mark_pair_game_reminded(self, game_id: UUID | str, now: datetime) -> bool:
+        """reminded_at 을 찍는다. 이미 찍혀 있으면 False — 같은 판에 알림이 두 번 가지 않는다."""
+        return bool(await self._rows_patch("pair_games", {
+            "id": f"eq.{game_id}", "reminded_at": "is.null",
+        }, {"reminded_at": now.isoformat()}))
 
     # 게이트를 통과한 뒤에만 부르는 것 ------------------------------------------
     async def fetch_kakao_id(self, profile_id: UUID | str) -> str | None:
