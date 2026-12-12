@@ -1802,7 +1802,7 @@ DB 칸 · 제약은 1/3 DB PR(#789, `messages.client_id` + `messages_client_id_u
 | 옛 앱 | 1.0.6 이하는 `client_id` 없이 보내고 지금과 똑같이 저장 · 방송 · 푸시된다. compat 표식 `backend/app/chat/router.py`(`MessageRequest.client_id`) · `backend/app/chat/repository.py`(`insert_message`): `# compat(1.0.6): client_id 없는 채팅 전송 — MIN_APP_VERSION 1.0.7 뒤 삭제` |
 | 시험 | `backend/tests/chat/test_chat_repository.py` · `test_chat_router.py` (겹침 · 되읽기 · 방송 · 푸시 한 번 · 1.0.6 응답 모양) |
 
-## 3c 학번 2자리 — `POST /school-info` 를 `/me/profile` 학번 칸과 같은 규칙으로 (할 일 #9 A-2, 브랜치 `feat/school-info-student-number-two-digits`) (PR #806) — **draft · 1.0.7 두 스토어 공개 + `MIN_APP_VERSION=1.0.7` 뒤에만 merge · 배포**
+## 3c 학번 2자리 — `POST /school-info` 를 `/me/profile` 학번 칸과 같은 규칙으로 (할 일 #9 A-2, 브랜치 `feat/school-info-student-number-two-digits`) (PR #806) — **서버 미배포 · 앞선 조건 충족(1.0.7 두 스토어 공개 · `MIN_APP_VERSION=1.0.7`)**
 
 마이그레이션 · env · 시크릿 · job 없음. §4-35 의 "3c 는 그대로 1~3자리" 를 끝낸다.
 
@@ -1812,7 +1812,7 @@ DB 칸 · 제약은 1/3 DB PR(#789, `messages.client_id` + `messages_client_id_u
 | 이미 저장된 값 | 그대로 둔다(고치는 마이그레이션 없음). `GET /me/verification-status` 의 `has_school_info` 는 학과만 본다 — 1 · 3 · 4 · 7 · 8자리 · null 학번을 가진 사람도 3c 로 돌아가지 않는다. `PATCH /me/profile` 은 학번을 **보냈을 때만** 보므로 그런 사람도 다른 칸만 고치는 저장은 200 |
 | 시험 | `backend/tests/student_verification/test_router.py`(학번 통과 · 거절 표 · `has_school_info` 옛 학번) · `backend/tests/me/test_me_profile_update.py`(같은 표 · 옛 학번 다른 칸 저장) |
 
-- **배포 순서(꼭 지킨다)**: 앱 1.0.7 두 스토어 공개 → `MIN_APP_VERSION=1.0.7`(env 만) → 그 뒤 이 서버. 1.0.6 앱의 3c 는 1~3자리를 보낼 수 있어서, 서버를 먼저 올리면 1.0.6 으로 가입하며 학번 3자리(또는 1자리)를 적은 사람이 422 에 막혀 가입을 못 끝낸다. 1.0.7 앱의 3c 값 객체도 2자리여야 한다(앱 쪽 할 일, 이 PR 밖).
+- **배포 순서(꼭 지킨다)**: 앱 1.0.7 두 스토어 공개 → `MIN_APP_VERSION=1.0.7`(env 만) → 그 뒤 이 서버. 1.0.6 앱의 3c 는 1~3자리를 보낼 수 있어서, 서버를 먼저 올리면 1.0.6 으로 가입하며 학번 3자리(또는 1자리)를 적은 사람이 422 에 막혀 가입을 못 끝낸다. 1.0.7 앱의 3c 값 객체는 이미 2자리다(187ea422, 안드 vc34 · 아이폰 TF41 · TF44 빌드에 들어 있음).
 - **되돌림**: 서버 리비전만 내리면 1~3자리로 돌아간다. DB · 앱 영향 없음.
 
 ## 신분 고르기 + 신분 배지 — DB + 서버 (1.0.7 1-1, 브랜치 `feat/academic-status-server`) — **로컬만 · 운영 미적용 · 서버 미배포**
