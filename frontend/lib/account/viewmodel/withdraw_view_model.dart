@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:campus_mate/account/model/data/withdrawal_reason.dart';
 import 'package:campus_mate/account/model/repository/account_repository.dart';
 import 'package:campus_mate/account/model/repository/apple_withdrawal_code.dart';
 import 'package:campus_mate/account/viewmodel/withdraw_ui_state.dart';
@@ -21,7 +22,8 @@ class WithdrawViewModel extends Notifier<WithdrawUiState> {
   @override
   WithdrawUiState build() => const WithdrawUiState();
 
-  Future<void> withdraw() async {
+  /// [reason] 은 17 탈퇴 사유 시트가 돌려준 값(정지 중 탈퇴는 시트가 없어 null).
+  Future<void> withdraw({WithdrawalReason? reason}) async {
     if (state.isSubmitting) {
       return;
     }
@@ -31,7 +33,7 @@ class WithdrawViewModel extends Notifier<WithdrawUiState> {
     final drafts = ref.read(draftStoreProvider);
     final repository = ref.read(accountRepositoryProvider);
     final appleCode = await ref.read(appleWithdrawalCodeProvider).obtain();
-    final result = await repository.withdraw(appleAuthorizationCode: appleCode);
+    final result = await repository.withdraw(appleAuthorizationCode: appleCode, reason: reason);
     result.when<void>(
       onSuccess: (_) => _onWithdrawn(accountStatus, drafts),
       onFailure: (failure) => _onFailure(failure, accountStatus, drafts),

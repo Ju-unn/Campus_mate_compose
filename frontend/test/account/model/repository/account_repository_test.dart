@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:campus_mate/account/model/data/account_info.dart';
+import 'package:campus_mate/account/model/data/withdrawal_reason.dart';
 import 'package:campus_mate/account/model/repository/account_repository.dart';
 import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/core/http/api_client.dart';
@@ -108,6 +109,33 @@ void main() {
     await repositoryReturning(json({'ok': true})).withdraw();
 
     expect(seen.single.body, isEmpty);
+  });
+
+  test('탈퇴 사유는 본문 withdrawal_reason 에 싣는다(1.0.9, pen 28-B)', () async {
+    await repositoryReturning(json({'ok': true}))
+        .withdraw(reason: const WithdrawalReason.chosen(LeaveReason.other, otherText: ' 졸업했어요 '));
+
+    expect(jsonDecode(seen.single.body), {
+      'withdrawal_reason': {'reason': 'other', 'other_text': '졸업했어요'},
+    });
+  });
+
+  test('건너뛴 사유는 reason null 로 싣는다 — 서버가 "건너뜀" 한 줄로 센다', () async {
+    await repositoryReturning(json({'ok': true})).withdraw(reason: const WithdrawalReason.skipped());
+
+    expect(jsonDecode(seen.single.body), {
+      'withdrawal_reason': {'reason': null, 'other_text': null},
+    });
+  });
+
+  test('애플 코드와 사유를 같은 본문에 싣는다', () async {
+    await repositoryReturning(json({'ok': true}))
+        .withdraw(appleAuthorizationCode: 'apple-code', reason: const WithdrawalReason.chosen(LeaveReason.cost));
+
+    expect(jsonDecode(seen.single.body), {
+      'apple_authorization_code': 'apple-code',
+      'withdrawal_reason': {'reason': 'cost', 'other_text': null},
+    });
   });
 
   test('애플 코드가 있으면 본문 apple_authorization_code 에 싣는다(서버가 애플 토큰을 철회한다)', () async {
