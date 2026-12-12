@@ -1,4 +1,5 @@
 import 'package:campus_mate/account/model/data/account_info.dart';
+import 'package:campus_mate/account/model/data/withdrawal_reason.dart';
 import 'package:campus_mate/common/result.dart';
 import 'package:campus_mate/core/http/api_client.dart';
 import 'package:campus_mate/core/http/api_client_provider.dart';
@@ -12,7 +13,8 @@ abstract interface class AccountRepository {
 
   /// 탈퇴. 이미 탈퇴한 계정이면 `WithdrawnFailure` 가 온다 — 성공으로 볼지는 ViewModel 이 정한다.
   /// [appleAuthorizationCode] 가 있으면 서버가 애플 토큰을 철회한다(App Store 5.1.1(v)). 없으면 철회만 건너뛴다.
-  Future<Result<void>> withdraw({String? appleAuthorizationCode});
+  /// [reason] 은 17 탈퇴 사유(1.0.9) — 없으면(정지 중 탈퇴) 칸째 빼서 서버가 아무것도 남기지 않는다.
+  Future<Result<void>> withdraw({String? appleAuthorizationCode, WithdrawalReason? reason});
 
   /// 저장된 내 카카오톡 아이디. 없으면 null.
   Future<Result<String?>> fetchKakaoId();
@@ -43,12 +45,14 @@ class HttpAccountRepository implements AccountRepository {
   }
 
   @override
-  Future<Result<void>> withdraw({String? appleAuthorizationCode}) => _api.send(
-        'POST',
-        '/account/withdraw',
-        (_) {},
-        body: appleAuthorizationCode == null ? null : {'apple_authorization_code': appleAuthorizationCode},
-      );
+  Future<Result<void>> withdraw({String? appleAuthorizationCode, WithdrawalReason? reason}) {
+    final body = {
+      'apple_authorization_code': ?appleAuthorizationCode,
+      'withdrawal_reason': ?reason?.toJson(),
+    };
+    // 둘 다 없으면 본문 없이 보낸다 — 지금까지와 같다.
+    return _api.send('POST', '/account/withdraw', (_) {}, body: body.isEmpty ? null : body);
+  }
 
   @override
   Future<Result<String?>> fetchKakaoId() =>

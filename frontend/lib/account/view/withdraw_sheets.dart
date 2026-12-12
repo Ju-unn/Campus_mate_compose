@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:campus_mate/account/model/data/withdrawal_reason.dart';
+import 'package:campus_mate/account/view/withdraw_reason_sheet.dart';
 import 'package:campus_mate/account/viewmodel/withdraw_view_model.dart';
 import 'package:campus_mate/common/widgets/app_button.dart';
 import 'package:campus_mate/common/widgets/app_dialog_route.dart';
@@ -19,14 +21,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// 16c 탈퇴 확인(DESIGN §9 · `account-delete-sheet`). 설정 위에 1차 바텀시트(pen `t4KbA`)가 뜨고, "영구 삭제"를 고르면
-/// 최종 확인 팝업([WithdrawFinalPopup], 공용 확인 팝업 위험 변형 — 대장 전달 2026-11-16)이 뜬다.
+/// 17 탈퇴 사유 시트([showWithdrawReasonSheet], pen 28-B · 1.0.9)를 거쳐 최종 확인 팝업([WithdrawFinalPopup], 공용 확인 팝업
+/// 위험 변형 — 대장 전달 2026-11-16)이 뜬다. 사유 시트를 바깥 탭으로 닫으면 1차 시트의 취소처럼 멈춘다.
 /// 1차 시트의 딤 · 키보드 밀기는 조각 6 시트와 같은 [showSafetySheet] 를 쓴다.
 Future<void> showWithdrawSheets(BuildContext context) async {
   final wantsDelete = await showSafetySheet<bool>(context, (_) => const WithdrawFirstSheet());
   if (wantsDelete != true || !context.mounted) {
     return;
   }
-  await showAppDialog<void>(context: context, builder: (_) => const WithdrawFinalPopup());
+  final reason = await showWithdrawReasonSheet(context);
+  if (reason == null || !context.mounted) {
+    return;
+  }
+  await showAppDialog<void>(context: context, builder: (_) => WithdrawFinalPopup(reason: reason));
 }
 
 /// 14f-1 정지 중 탈퇴. 정지 중엔 일시중지가 뜻이 없어 1차 시트 없이 최종 확인 팝업 한 장이다(A5 · 대장 10-03).
@@ -75,11 +82,16 @@ class WithdrawFirstSheet extends ConsumerWidget {
 /// 설명은 1차 시트와 같은 "되돌릴 수 없고 · 재가입 2개월"(사용자 문구 2026-11-16), 정지 중 탈퇴([WithdrawFinalPopup.suspended])는
 /// 무기한 재가입 제한 안내다(서버 `withdraw_account`).
 class WithdrawFinalPopup extends ConsumerWidget {
-  const WithdrawFinalPopup({super.key}) : _suspended = false;
+  const WithdrawFinalPopup({this.reason, super.key}) : _suspended = false;
 
-  const WithdrawFinalPopup.suspended({super.key}) : _suspended = true;
+  const WithdrawFinalPopup.suspended({super.key})
+      : _suspended = true,
+        reason = null;
 
   final bool _suspended;
+
+  /// 17 탈퇴 사유 시트가 돌려준 값. 정지 중 탈퇴는 사유 시트가 없어 null — 서버에 사유 칸을 보내지 않는다.
+  final WithdrawalReason? reason;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -93,7 +105,7 @@ class WithdrawFinalPopup extends ConsumerWidget {
       danger: true,
       isLoading: state.isSubmitting,
       error: error == null ? null : context.errorText(error),
-      onConfirm: ref.read(withdrawViewModelProvider.notifier).withdraw,
+      onConfirm: () => ref.read(withdrawViewModelProvider.notifier).withdraw(reason: reason),
       onCancel: () => Navigator.of(context).pop(),
     );
   }

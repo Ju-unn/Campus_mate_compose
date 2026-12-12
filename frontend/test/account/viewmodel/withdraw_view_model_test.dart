@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:campus_mate/account/model/data/withdrawal_reason.dart';
 import 'package:campus_mate/account/model/repository/account_repository.dart';
 import 'package:campus_mate/account/model/repository/apple_withdrawal_code.dart';
 import 'package:campus_mate/account/viewmodel/withdraw_view_model.dart';
@@ -51,6 +52,20 @@ void main() {
 
     expect(status(), AccountStatus.withdrawn);
     expect(container.read(withdrawViewModelProvider).error, isNull);
+  });
+
+  test('고른 탈퇴 사유를 그대로 탈퇴 요청에 싣는다', () async {
+    const reason = WithdrawalReason.chosen(LeaveReason.foundPartner);
+
+    await viewModel().withdraw(reason: reason);
+
+    expect(repository.withdrawReasons, [reason]);
+  });
+
+  test('사유 없이 부르면(정지 중 탈퇴) 사유 칸 없이 보낸다', () async {
+    await viewModel().withdraw();
+
+    expect(repository.withdrawReasons, [null]);
   });
 
   test('애플 사용자는 애플 창이 준 코드를 탈퇴 요청에 싣는다', () async {

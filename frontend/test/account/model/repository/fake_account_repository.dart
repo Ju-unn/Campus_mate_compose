@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:campus_mate/account/model/data/account_info.dart';
+import 'package:campus_mate/account/model/data/withdrawal_reason.dart';
 import 'package:campus_mate/account/model/repository/account_repository.dart';
 import 'package:campus_mate/common/result.dart';
 
@@ -21,6 +22,9 @@ class FakeAccountRepository implements AccountRepository {
 
   /// [withdraw] 가 받은 애플 코드(부를 때마다 하나).
   final List<String?> withdrawAppleCodes = [];
+
+  /// [withdraw] 가 받은 탈퇴 사유(부를 때마다 하나, 정지 중 탈퇴는 null).
+  final List<WithdrawalReason?> withdrawReasons = [];
   int kakaoIdFetches = 0;
 
   /// 채워 두면 [withdraw] 가 끝나지 않고 기다린다 — 보내는 중 상태를 보려고.
@@ -33,9 +37,10 @@ class FakeAccountRepository implements AccountRepository {
   }
 
   @override
-  Future<Result<void>> withdraw({String? appleAuthorizationCode}) async {
+  Future<Result<void>> withdraw({String? appleAuthorizationCode, WithdrawalReason? reason}) async {
     withdrawCalls++;
     withdrawAppleCodes.add(appleAuthorizationCode);
+    withdrawReasons.add(reason);
     await holdWithdraw?.future;
     return withdrawResult;
   }

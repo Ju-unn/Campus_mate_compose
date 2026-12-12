@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:campus_mate/account/model/repository/account_repository.dart';
 import 'package:campus_mate/account/model/repository/apple_withdrawal_code.dart';
+import 'package:campus_mate/account/view/withdraw_reason_sheet.dart';
 import 'package:campus_mate/account/view/withdraw_sheets.dart';
 import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/common/result.dart';
@@ -93,9 +94,12 @@ void main() {
     expect(text.style!.fontWeight, FontWeight.w700);
   }
 
+  /// 1차 시트 → 17 탈퇴 사유(pen 28-B, 1.0.9) → 최종 확인. 사유는 안 고르고 「다음」(= 건너뜀).
   Future<void> openFinalSheet(WidgetTester tester) async {
     await openSheets(tester);
     await tester.tap(find.text('영구 삭제'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('다음'));
     await tester.pumpAndSettle();
   }
 
@@ -237,12 +241,69 @@ void main() {
       expect(tester.getSize(material).height, 48);
     });
 
-    testWidgets('first sheet 영구 삭제 opens the final sheet', (tester) async {
-      await openFinalSheet(tester);
+    testWidgets('영구 삭제는 최종 확인 앞에 탈퇴 사유 시트를 연다(pen 28-B: 1차 → 사유 → 최종)', (tester) async {
+      await openSheets(tester);
+      await tester.tap(find.text('영구 삭제'));
+      await tester.pumpAndSettle();
 
       expect(find.byType(WithdrawFirstSheet), findsNothing);
-      expect(find.byType(WithdrawFinalPopup), findsOneWidget);
+      expect(find.byType(WithdrawReasonSheet), findsOneWidget);
+      expect(find.byType(WithdrawFinalPopup), findsNothing);
       expect(account.withdrawCalls, 0);
+    });
+
+    for (final button in ['다음', '건너뛰기']) {
+      testWidgets('사유 시트에서 $button 을 누르면 최종 확인 팝업이 뜬다', (tester) async {
+        await openSheets(tester);
+        await tester.tap(find.text('영구 삭제'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(button));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WithdrawReasonSheet), findsNothing);
+        expect(find.byType(WithdrawFinalPopup), findsOneWidget);
+        expect(account.withdrawCalls, 0);
+      });
+    }
+
+    testWidgets('사유 시트를 바깥 탭으로 닫으면 최종 확인 없이 멈춘다', (tester) async {
+      await openSheets(tester);
+      await tester.tap(find.text('영구 삭제'));
+      await tester.pumpAndSettle();
+
+      await tester.tapAt(const Offset(180, 40));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(WithdrawReasonSheet), findsNothing);
+      expect(find.byType(WithdrawFinalPopup), findsNothing);
+      expect(account.withdrawCalls, 0);
+    });
+
+    testWidgets('고른 사유가 최종 확인의 탈퇴 요청에 실린다', (tester) async {
+      await openSheets(tester);
+      await tester.tap(find.text('영구 삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('연인이 생겼어요'));
+      await tester.pump();
+      await tester.tap(find.text('다음'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(inFinal(find.text('정말 영구 삭제')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(account.withdrawReasons.single!.toJson(), {'reason': 'found_partner', 'other_text': null});
+    });
+
+    testWidgets('사유를 안 고르고 다음이면 건너뜀(reason null)으로 실린다', (tester) async {
+      await openFinalSheet(tester);
+
+      await tester.tap(inFinal(find.text('정말 영구 삭제')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(account.withdrawReasons.single!.toJson(), {'reason': null, 'other_text': null});
     });
 
     testWidgets('영구 삭제는 회색 AppButton(neutral) · 취소는 #FF385C 이다(pen `l1XDPi` · `PHIZw`)', (tester) async {
@@ -340,6 +401,17 @@ void main() {
       expect(tester.widget<AppButton>(confirmIn('정말 영구 삭제')).variant, AppButtonVariant.dangerStrong);
     });
 
+    testWidgets('정지 중 탈퇴는 사유 시트 없이 사유 칸 없이 보낸다(pen 28-B 는 1차 확인 뒤만 그렸다)', (tester) async {
+      await openSuspended(tester);
+      expect(find.byType(WithdrawReasonSheet), findsNothing);
+
+      await tester.tap(inFinal(find.text('정말 영구 삭제')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(account.withdrawReasons, [null]);
+    });
+
     testWidgets('정말 영구 삭제 한 번이 곧 탈퇴다', (tester) async {
       await openSuspended(tester);
 
@@ -421,7 +493,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.byType(WithdrawFinalPopup), findsOneWidget);
+        // 1.0.9: 영구 삭제 다음은 17 탈퇴 사유 시트다(최종 확인은 그 뒤).
+        expect(find.byType(WithdrawReasonSheet), findsOneWidget);
       });
     }
   });
