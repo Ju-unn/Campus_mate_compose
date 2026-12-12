@@ -30,6 +30,7 @@ insert into public.university_email_domains (domain, university_id) values
   ('ex.home-test.ac.kr', '00000000-0000-0000-0000-00000000e004');
 
 -- A(나다, active) · B(가나, active) · C(가나, active) · D(마바, pending) · E1 · E2 · E3(가가시험, e2e, active)
+-- F(나다, withdrawn) · G(가나, suspended) · H(학교 없음, pending — 소셜 로그인 직후) · E4(e2e, pending) · E5(e2e, withdrawn)
 -- E3 의 id(a1)는 일부러 seoul 사람 B(b0)보다 작게 잡았다 — matches 는 profile_a < profile_b 라 "e2e 가 profile_a, seoul 이 profile_b" 매칭을 만들려면 필요하다.
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a0', 'hs-a@nd.home-test.ac.kr'),
@@ -38,7 +39,12 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000d0', 'hs-d@mb.home-test.ac.kr'),
   ('00000000-0000-0000-0000-0000000000e1', 'hs-e1@ex.home-test.ac.kr'),
   ('00000000-0000-0000-0000-0000000000e2', 'hs-e2@ex.home-test.ac.kr'),
-  ('00000000-0000-0000-0000-0000000000a1', 'hs-e3@ex.home-test.ac.kr');
+  ('00000000-0000-0000-0000-0000000000a1', 'hs-e3@ex.home-test.ac.kr'),
+  ('00000000-0000-0000-0000-0000000000f0', 'hs-f@nd.home-test.ac.kr'),
+  ('00000000-0000-0000-0000-0000000000f1', 'hs-g@gn.home-test.ac.kr'),
+  ('00000000-0000-0000-0000-0000000000f2', 'hs-h@no-school.home-test.ac.kr'),
+  ('00000000-0000-0000-0000-0000000000e4', 'hs-e4@ex.home-test.ac.kr'),
+  ('00000000-0000-0000-0000-0000000000e5', 'hs-e5@ex.home-test.ac.kr');
 
 -- 20261008010000(소셜 로그인)부터 트리거가 학교를 비워 둔다 — 옛 트리거처럼 메일 도메인으로 학교를 채운다.
 update public.profiles p set university_id = d.university_id
@@ -59,6 +65,11 @@ update public.profiles set nickname = '시험이', gender = 'female', birth_year
 where id = '00000000-0000-0000-0000-0000000000e2';
 update public.profiles set nickname = '시험삼', gender = 'male', birth_year = 2002, height_cm = 180, status = 'active'
 where id = '00000000-0000-0000-0000-0000000000a1';
+-- 가입 수는 탈퇴 · 가입 중을 세고 정지만 뺀다(사용자 결정 2026-12-12). 탈퇴는 withdrawn_at 이 함께 있어야 한다(체크 제약).
+update public.profiles set status = 'withdrawn', withdrawn_at = now()
+where id in ('00000000-0000-0000-0000-0000000000f0', '00000000-0000-0000-0000-0000000000e5');
+update public.profiles set status = 'suspended'
+where id = '00000000-0000-0000-0000-0000000000f1';
 
 -- 카드 3장. 결정·만료와 상관없이 "나간 카드" 전부를 센다.
 insert into public.daily_cards (owner_id, target_id, source, expires_at) values
@@ -103,8 +114,9 @@ set local role service_role;
 select is((select delivered_cards from public.home_stats()), 4::bigint,
   '누적 카드 수는 받은 사람(owner)이 e2e 학교가 아닌 daily_cards 행 수다(대상이 e2e 여도 센다)');
 
-select is((select signups from public.home_stats()), 3::bigint,
-  '가입자 수는 active 프로필만 센다(pending · e2e 학교 제외)');
+-- A · B · C(active) + D · H(pending) + F(withdrawn) = 6. G(suspended) · E1~E5(e2e 학교) 는 뺀다.
+select is((select signups from public.home_stats()), 6::bigint,
+  '가입 수는 active · pending · withdrawn 프로필을 센다(suspended · e2e 학교 제외)');
 
 select is((select conversations_started from public.home_stats()), 2::bigint,
   '대화 시작 수는 말풍선(text)이 한 건이라도 있는 매칭 수다(e2e 사람이 낀 매칭 제외)');

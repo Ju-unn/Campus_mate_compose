@@ -50,11 +50,11 @@ def _count(run, path):
 
 
 def _stats(run):
-    """home_stats 와 같은 뜻을 따로 센다 — 카드 전체 · active 프로필 · 사람이 쓴 말풍선(text)이 한 건이라도 있는 매칭.
+    """home_stats 와 같은 뜻을 따로 센다 — 카드 전체 · active · pending · withdrawn 프로필(12-12 부터, suspended 제외) · 사람이 쓴 말풍선(text)이 한 건이라도 있는 매칭.
     shortcut: 시험 학교(region_group 'e2e')를 빼지 않고 전체로 센다(home_stats 는 2026-11-12 부터 뺀다). 가입 수가 HOME_STATS_MIN_SIGNUPS 를
     넘으면 시험 계정 수만큼 서버 값과 어긋난다 — 그때 이 세 질의에 시험 학교 제외(profiles → universities region_group 조인)를 넣는다."""
     return (_count(run, 'daily_cards?select=id'),
-            _count(run, 'profiles?select=id&status=eq.active'),
+            _count(run, 'profiles?select=id&status=in.(active,pending,withdrawn)'),
             _count(run, 'matches?select=id,messages!inner(id)&messages.kind=eq.text'))
 
 
