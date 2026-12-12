@@ -6,12 +6,14 @@ import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
+from app.account import leave_reason
 from app.account.repository import AccountRepository, SupabaseAdmin
 from app.account.social_unlink import exchange_apple_code, revoke_apple_token, unlink_kakao
 from app.account.withdrawal import data_cleanup_steps, rejoin_hash
 from app.chat.repository import ChatRepository
 from app.core import errors
 from app.core.deps import Caller, get_caller, get_now, get_verified_caller
+from app.core.time import SEOUL
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +24,8 @@ class WithdrawRequest(BaseModel):
     # 애플로 가입한 사람만 앱이 탈퇴 직전 애플 창을 한 번 더 띄워 받아 온다(일회용 · 5분). 토큰 철회에만 쓰고 저장하지 않는다.
     # 없으면(카카오 · 구글 · 애플 창을 닫은 사람 · 본문 없이 부르는 옛 앱과 하네스) 철회만 건너뛴다.
     apple_authorization_code: str | None = None
+    # 탈퇴 사유(12-12, 1.0.9 앱부터). 칸이 없으면(옛 앱) 아무것도 남기지 않고, reason 이 null 이면 '건너뜀' 한 줄이다.
+    withdrawal_reason: leave_reason.LeaveReason | None = None
 
 
 @router.post("/account/withdraw")
@@ -38,6 +42,11 @@ async def withdraw(body: WithdrawRequest | None = None,
     ③ 뒤 정리 단계(steps)는 각각 best-effort 다. 남은 것은 30일 정리 배치가 auth 사용자째 지운다.
     카카오 연결 끊기는 로그아웃 앞이다 — 로그아웃 뒤에는 그 토큰으로 회원번호(/user)를 못 읽을 수 있다.
     애플 토큰 철회(App Store 5.1.1(v))도 같은 정책이다 — 실패하거나 코드가 없어도 탈퇴는 그대로 끝난다."""
+    # 사유는 무엇이든 바꾸기 전에 본다 — 탈퇴한 뒤 422 를 내면 다시 부를 때 401 이라 고칠 길이 없다.
+    chosen = body and body.withdrawal_reason
+    reason = chosen and leave_reason.clean(chosen)
+    if chosen and reason is None:
+        raise HTTPException(status_code=422, detail=errors.INVALID_INPUT)
     settings, client, profile_id = caller
     accounts = AccountRepository(settings.postgrest_url, settings.supabase_service_role_key, client)
     admin = SupabaseAdmin(settings, client)
@@ -58,7 +67,12 @@ async def withdraw(body: WithdrawRequest | None = None,
 
     # 상태가 바뀐 뒤에는 다시 부르면 401 이라, 여기서 500 을 내 봐야 재시도가 안 된다 — 실패는 로그만 남긴다.
     # 데이터 정리는 관리자 대행과 같은 함수다(account/withdrawal.py). 아래 셋은 본인 토큰이 있어야 해서 여기만 한다.
+    # 탈퇴 사유는 탈퇴가 끝난 뒤 한 줄(익명). 다시 부르면 관문이 401 이라 두 줄이 되지 않는다.
+    # shortcut: 같은 사람이 거의 동시에 두 번 보내 둘 다 관문을 지나면 두 줄이 된다 — 집계가 흔들릴 만큼 잦으면 withdraw_account 가 '바꿨는지' 를 돌려주게 한다.
+    withdrawn_on = now.astimezone(SEOUL).date()
+    leave_steps = (("withdrawal_reason", lambda: accounts.add_leave_reason(*reason, withdrawn_on)),) if reason else ()
     steps = (
+        *leave_steps,
         *data_cleanup_steps(settings, client, profile_id, now),
         ("kakao_unlink", lambda: unlink_kakao(settings, client, authorization)),
         ("apple_token_exchange", exchange_apple),

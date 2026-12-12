@@ -316,7 +316,9 @@ select results_eq(
       ('unknown_email_domain_attempts', 'service_role', 'SELECT'),
       ('unknown_email_domain_attempts', 'service_role', 'UPDATE'),
       ('user_consents', 'service_role', 'INSERT'),
-      ('user_consents', 'service_role', 'SELECT')$$,
+      ('user_consents', 'service_role', 'SELECT'),
+      ('withdrawal_reasons', 'service_role', 'INSERT'),
+      ('withdrawal_reasons', 'service_role', 'SELECT')$$,
   'anon · authenticated · service_role 권한은 ERD §2 표대로다(조각2 신규 테이블 포함)'
 );
 
