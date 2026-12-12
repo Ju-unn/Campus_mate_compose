@@ -101,8 +101,9 @@ async def test_a_timeout_is_logged_and_swallowed(caplog):
     assert "x.supabase.co" not in caplog.text
 
 
-async def test_a_batch_broadcaster_stops_trying_after_the_first_failure():
-    """배치는 마감 방마다 쏜다 — Realtime 이 죽었으면 방마다 제한시간을 기다려 배치가 길어진다(검토 권고 1)."""
+async def test_a_batch_broadcaster_stops_trying_after_the_retry_also_fails():
+    """배치는 마감 방마다 쏜다 — Realtime 이 죽었으면 방마다 제한시간을 기다려 배치가 길어진다(검토 권고 1).
+    한 번 다시 보내는 것까지 실패해야 포기한다(12-12) — 그 뒤 쏘기는 요청을 하나도 보내지 않는다."""
     seen: list[httpx.Request] = []
 
     def handler(request):
@@ -112,7 +113,71 @@ async def test_a_batch_broadcaster_stops_trying_after_the_first_failure():
     broadcaster = Broadcaster(SUPABASE, "service-key", httpx.AsyncClient(transport=httpx.MockTransport(handler)),
                               give_up_after_failure=True)
     await broadcaster.send([ME], "room_changed", {})
+    assert len(seen) == 2
+
     await broadcaster.send([PARTNER], "room_changed", {})
+    assert len(seen) == 2
+
+
+async def test_a_timeout_is_sent_once_more_and_a_success_is_logged_as_info(caplog):
+    """쉬던 뒤 첫 쏘기가 상대에 닿지 못하고 묶이는 일(12-03~12 읽음 약 1%)은 다시 보내면 붙는다 — 몇 번 살아났는지 센다."""
+    seen: list[httpx.Request] = []
+
+    def handler(request):
+        seen.append(request)
+        if len(seen) == 1:
+            raise httpx.ReadTimeout("slow https://x.supabase.co", request=request)
+        return httpx.Response(202)
+
+    with caplog.at_level(logging.INFO, logger="app.chat.realtime"):
+        await _broadcaster(handler).send([ME], "read", {})
+
+    assert len(seen) == 2
+    assert [r.levelno for r in caplog.records] == [logging.INFO]
+    assert caplog.records[0].getMessage() == "실시간 쏘기 다시 보내 성공 event=read 첫 실패=ReadTimeout"
+
+
+async def test_two_timeouts_keep_the_old_warning(caplog):
+    """운영 로그 검색이 이 문구에 걸려 있다 — 두 번 다 실패하면 예전 경고 한 줄 그대로."""
+    seen: list[httpx.Request] = []
+
+    def handler(request):
+        seen.append(request)
+        raise httpx.ReadTimeout("slow https://x.supabase.co", request=request)
+
+    with caplog.at_level(logging.INFO, logger="app.chat.realtime"):
+        await _broadcaster(handler).send([ME], "read", {})
+
+    assert len(seen) == 2
+    assert [r.getMessage() for r in caplog.records] == ["실시간 쏘기 실패 event=read ReadTimeout"]
+    assert caplog.records[0].levelno == logging.WARNING
+
+
+async def test_a_retry_that_is_rejected_is_a_failure_not_a_success(caplog):
+    seen: list[httpx.Request] = []
+
+    def handler(request):
+        seen.append(request)
+        if len(seen) == 1:
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(500)
+
+    with caplog.at_level(logging.INFO, logger="app.chat.realtime"):
+        await _broadcaster(handler).send([ME], "read", {})
+
+    assert len(seen) == 2
+    assert [r.getMessage() for r in caplog.records] == ["실시간 쏘기 실패 event=read status=500"]
+
+
+async def test_a_rejected_call_is_not_sent_again():
+    """응답을 받은 실패(non-2xx)는 Realtime 이 판단한 것이다 — 다시 보내도 같다."""
+    seen: list[httpx.Request] = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(500)
+
+    await _broadcaster(handler).send([ME], "message", {})
 
     assert len(seen) == 1
 
