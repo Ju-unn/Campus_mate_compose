@@ -32,11 +32,11 @@ void main() {
   /// pen 예시 다섯 줄과 같은 꼴(사유 · 대상만 서버 값으로)
   FakeReportServer fiveOpen() {
     return FakeReportServer([
-      reportRow('r1', type: 'profile', reason: 'spam', createdAt: '2026-10-16T00:30:00+00:00', target: targetProfile(nickname: '닉네임E', university: '고려대학교'), openReporters: 3),
-      reportRow('r2', type: 'friend_review', reason: 'fake', createdAt: '2026-10-17T10:03:00+00:00', target: targetProfile(id: 'p2', nickname: '닉네임D'), openReporters: 2),
-      reportRow('r3', type: 'poll', reason: 'abuse', createdAt: '2026-10-17T13:15:00+00:00', target: targetProfile(id: 'p3', nickname: '닉네임F'), openReporters: 1, preview: '학식 어때요?'),
-      reportRow('r4', type: 'message', reason: 'abuse', createdAt: '2026-10-18T02:40:00+00:00', target: targetProfile(id: 'p4', nickname: '닉네임C'), openReporters: 4),
-      reportRow('r5', type: 'profile', reason: 'sexual', createdAt: '2026-10-18T04:02:00+00:00', openReporters: 5),
+      reportRow('r1', type: 'profile', reason: 'spam', createdAt: '2026-10-16T00:30:00+00:00', target: targetProfile(nickname: '닉네임E', university: '고려대학교'), openReporters: 3, reporter: targetProfile(id: 'q1', nickname: '닉네임F', university: '서울대학교')),
+      reportRow('r2', type: 'friend_review', reason: 'fake', createdAt: '2026-10-17T10:03:00+00:00', target: targetProfile(id: 'p2', nickname: '닉네임D'), openReporters: 2, reporter: targetProfile(id: 'q2', nickname: '닉네임G')),
+      reportRow('r3', type: 'poll', reason: 'abuse', createdAt: '2026-10-17T13:15:00+00:00', target: targetProfile(id: 'p3', nickname: '닉네임F'), openReporters: 1, preview: '학식 어때요?', reporter: null),
+      reportRow('r4', type: 'message', reason: 'abuse', createdAt: '2026-10-18T02:40:00+00:00', target: targetProfile(id: 'p4', nickname: '닉네임C'), openReporters: 1, reporter: targetProfile(id: 'q4', nickname: '닉네임H', university: '고려대학교')),
+      reportRow('r5', type: 'profile', reason: 'sexual', createdAt: '2026-10-18T04:02:00+00:00', openReporters: 5, reporter: null),
     ]);
   }
 
@@ -115,14 +115,53 @@ void main() {
       expect((headStyle.fontSize, headStyle.fontWeight, headStyle.color), (12, FontWeight.w700, AdminColors.muted));
     });
 
-    testWidgets('열: 대상 종류 110 · 신고 사유 170 · 신고자 수 90 · 대상 요약 230 · 접수 시각 160 · 지난 시간 150 · 상태 110(칸 안쪽 16)', (tester) async {
+    testWidgets('열(28-D Yzowr): 대상 종류 110 · 신고 사유 130 · 신고자 수 90 · 대상 요약 210 · 신고자 190 · 접수 시각 160 · 지난 시간 136 · 상태 110 = 1136(칸 안쪽 16)', (tester) async {
       await openList(tester);
 
-      const heads = ['대상 종류', '신고 사유', '신고자 수', '대상 요약', '접수 시각', '접수 뒤 지난 시간', '상태'];
-      const lefts = [288.0, 398.0, 568.0, 658.0, 888.0, 1048.0, 1198.0];
+      const heads = ['대상 종류', '신고 사유', '신고자 수', '대상 요약', '신고자', '접수 시각', '접수 뒤 지난 시간', '상태'];
+      const lefts = [288.0, 398.0, 528.0, 618.0, 828.0, 1018.0, 1178.0, 1314.0];
       for (final (i, head) in heads.indexed) {
         expect(tester.getRect(find.text(head)).left, lefts[i], reason: head);
       }
+    });
+
+    testWidgets('신고자 칸(qR5h9): "닉네임 · 학교" 14 web-ink, 열린 줄의 신고자 수가 여럿이면 "닉네임 외 N명", 탈퇴는 "탈퇴한 사용자"만 web-muted', (tester) async {
+      await openList(tester);
+
+      expect(inRow('r1', '닉네임F 외 2명'), findsOneWidget);
+      expect(inRow('r2', '닉네임G 외 1명'), findsOneWidget);
+      final one = inRow('r4', '닉네임H · 고려대학교');
+      expect(tester.getRect(one).left, 828);
+      expect((styleOf(tester, one).fontSize, styleOf(tester, one).fontWeight, styleOf(tester, one).color), (14, FontWeight.w400, AdminColors.ink));
+      final gone = inRow('r3', '탈퇴한 사용자');
+      expect((styleOf(tester, gone).fontSize, styleOf(tester, gone).color), (14, AdminColors.muted));
+      // 열린 줄 · 신고자 수 5 라도 탈퇴한 신고자는 "외 N명" 없이(수는 신고자 수 칸)
+      expect(inRow('r5', '탈퇴한 사용자'), findsOneWidget);
+      expect(inRow('r5', '5명'), findsOneWidget);
+      expect(find.descendant(of: row('r5'), matching: find.textContaining('외')), findsNothing);
+      expect(styleOf(tester, inRow('r5', '탈퇴한 사용자')).color, AdminColors.muted);
+    });
+
+    testWidgets('닫힌 목록(조치)의 줄은 신고자 수가 여럿이어도 "외 N명" 없이 "닉네임 · 학교"', (tester) async {
+      await openList(
+        tester,
+        server: FakeReportServer([
+          reportRow('c1', status: 'actioned', openReporters: 3, reporter: targetProfile(id: 'q9', nickname: '닉네임J', university: '서울대학교')),
+        ]),
+      );
+      await tester.tap(find.widgetWithText(AdminChip, '조치'));
+      await tester.pumpAndSettle();
+
+      expect(inRow('c1', '닉네임J · 서울대학교'), findsOneWidget);
+      expect(find.descendant(of: row('c1'), matching: find.textContaining('외')), findsNothing);
+    });
+
+    testWidgets('reporter 칸이 없는 옛 서버 응답이면 신고자 칸은 "—"(나머지 칸은 그대로)', (tester) async {
+      await openList(tester, server: FakeReportServer([reportRow('o1', openReporters: 2)]));
+
+      expect(tester.takeException(), isNull);
+      expect(inRow('o1', '—'), findsOneWidget);
+      expect(inRow('o1', '2명'), findsOneWidget);
     });
 
     testWidgets('줄: 높이 52 · 아래 web-hairline 1 · 칸 14 web-ink — 프로필 / 광고·스팸 / — / 닉네임E · 고려대학교 / 2026-10-16 09:30 / 2일 4시간 / 대기', (tester) async {
@@ -148,7 +187,7 @@ void main() {
       expect(inRow('r3', '학식 어때요?'), findsOneWidget);
       expect(inRow('r3', '닉네임F 의 투표 글'), findsNothing);
       expect(inRow('r4', '닉네임C 의 메시지'), findsOneWidget);
-      for (final (id, count) in [('r1', '3명'), ('r2', '2명'), ('r3', '1명'), ('r4', '4명'), ('r5', '5명')]) {
+      for (final (id, count) in [('r1', '3명'), ('r2', '2명'), ('r3', '1명'), ('r4', '1명'), ('r5', '5명')]) {
         expect(inRow(id, count), findsOneWidget, reason: id);
         expect(inRow(id, '—'), findsNothing, reason: id);
       }
@@ -160,8 +199,8 @@ void main() {
 
     testWidgets('대상 계정이 지워진 줄의 신고자 수는 "—"(서버 0 을 그대로 쓰지 않는다), 신고자 수 칸이 없는 옛 응답도 "—"', (tester) async {
       final server = FakeReportServer([
-        reportRow('r1', target: null, openReporters: 0),
-        {...reportRow('r2')}..remove('open_reporters'),
+        reportRow('r1', target: null, openReporters: 0, reporter: targetProfile(id: 'q1', nickname: '닉네임K')),
+        {...reportRow('r2', reporter: targetProfile(id: 'q2', nickname: '닉네임K'))}..remove('open_reporters'),
       ]);
       await openList(tester, server: server);
 
@@ -291,12 +330,15 @@ void main() {
       expect(tester.getRect(row('x0')).top, lessThan(200));
     });
 
-    testWidgets('1280 폭(최소 창)에서도 넘치지 않는다 — 대상 요약 칸만 줄어든다', (tester) async {
+    testWidgets('1280 폭(최소 창)에서도 넘치지 않는다 — 대상 요약 · 신고자 두 칸만 폭 비율(210:190)대로 줄어든다', (tester) async {
       await openList(tester, size: const Size(1280, 800));
 
       expect(tester.takeException(), isNull);
       expect(tester.getRect(table()).width, 1280 - 240 - 64);
-      expect(tester.getRect(find.text('접수 시각')).left - tester.getRect(find.text('대상 요약')).left, lessThan(230));
+      // 남는 폭 976 - 고정 열 736 = 240 → 126 : 114
+      expect(tester.getRect(find.text('신고자')).left - tester.getRect(find.text('대상 요약')).left, 126);
+      expect(tester.getRect(find.text('접수 시각')).left - tester.getRect(find.text('신고자')).left, 114);
+      expect(tester.getRect(find.text('접수 뒤 지난 시간')).left - tester.getRect(find.text('접수 시각')).left, 160);
     });
 
     testWidgets('글자를 키워도(1.3배) 넘치지 않는다', (tester) async {
