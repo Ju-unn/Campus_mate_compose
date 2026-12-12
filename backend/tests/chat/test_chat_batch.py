@@ -402,7 +402,7 @@ def test_closing_from_the_batch_endpoint_tells_both_people(oidc_overrides, monke
 
 def test_a_dead_realtime_is_tried_once_per_batch_not_once_per_room(oidc_overrides, monkeypatch):
     """Realtime 장애 때 마감 방마다 제한시간을 기다리면 배치가 길어진다 — 첫 실패 뒤 나머지 방은 건너뛴다(검토 권고 1).
-    방 닫기 자체는 그대로 다 된다."""
+    첫 방은 한 번 다시 보낸 뒤 포기한다(12-12). 방 닫기 자체는 그대로 다 된다."""
     monkeypatch.setattr(batch_auth.id_token, "verify_oauth2_token",
                         lambda token, request, audience: {"email": SCHEDULER, "email_verified": True})
     old = (datetime.now(SEOUL) - timedelta(hours=73)).isoformat()
@@ -425,7 +425,7 @@ def test_a_dead_realtime_is_tried_once_per_batch_not_once_per_room(oidc_override
     response = TestClient(app).post("/batch/chat-gate", headers={"Authorization": "Bearer id-token"})
 
     assert response.json()["closed"] == 3
-    assert len(attempts) == 1
+    assert len(attempts) == 2
 
 
 # 조각 6: 정지 ------------------------------------------------------------------------
