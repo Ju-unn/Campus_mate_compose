@@ -129,6 +129,9 @@ abstract final class AppIcons {
   /// 화면 15 지인 리뷰 칸 — "친구들이 본 나" (pen `o9BA0/GAMlp`) · "내가 쓴 리뷰" (pen `tStBN/GAMlp`)
   static const IconData heartHandshake = LucideIcons.heartHandshake;
   static const IconData messageSquareText = LucideIcons.messageSquareText;
+
+  /// 우리 통할까? 입력창 게임 버튼(pen bLB73 `Hk1cY`) · 안내 줄(pen FCIAd `BgMMN`)
+  static const IconData game = LucideIcons.gamepad2;
 }
 
 /// 3D 그림 아이콘 (2026-10-01 디자인 개편 — pen 라이브러리 `Z54et > fIXLw 3D Icon Library`, 괄호 안은 타일 id).
