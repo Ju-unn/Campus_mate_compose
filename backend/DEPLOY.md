@@ -1894,9 +1894,9 @@ gcloud scheduler jobs create http campus-mate-card-reminder \
 - **되돌림 주의**: 서버를 `00165-vig` 로 내리면 `/batch/card-reminder` 가 없어져 job 이 매일 404 만 쌓고 아무것도 나가지 않는다 — **내리기 전에 job 을 pause 한다**(위 "멈추려면"), 다시 올린 뒤 resume.
 - **남은 일(다음에 할 일 문서, 저장소 밖)**: 광고 수신 동의 2년마다 알림(정보통신망법 제50조) · 하루 두 번 막기(위 표 "하루 두 번 막기" 의 `(profile_id, 날짜)` 유일 표) · `app/cards/router.py` 받은 신청 목록이 `visibility.hidden_partners` 와 같은 식을 풀어 쓴 중복.
 
-## 2026-12-12 서버 · DB 묶음 — 실시간 쏘기 한 번 다시 보내기 · 1.0.6 호환 삭제 · 탈퇴 사유 · 관리자 신고자 · 달별 매출 · 홈 가입 수 범위 · 관리자 통계에서 시험 학교 빼기 (서버 PR #841 · #844 · #845 · #842 · #843 · #851, 앱 PR #846 · #847 · #849 · #852) — **main `bfcd04b9` 까지 merge 됨 · 이 절의 서버 변경은 서버 미배포(아래 §5 의 마지막 기록은 12-01 `00167-sal` 이고 이 문서 담당은 클라우드를 조회하지 않았다) · DB 는 #851 만 12-12 운영 적용 확인(원격 126개), 나머지 둘은 적용 여부 확인 필요**
+## 2026-12-12 서버 · DB 묶음 — 실시간 쏘기 한 번 다시 보내기 · 1.0.6 호환 삭제 · 탈퇴 사유 · 관리자 신고자 · 달별 매출 · 홈 가입 수 범위 · 관리자 통계에서 시험 학교 빼기 (서버 PR #841 · #844 · #845 · #842 · #843 · #851, 앱 PR #846 · #847 · #849 · #852) — **main `bfcd04b9` 까지 merge 됨 · 이 절의 서버 변경은 서버 미배포(아래 §5 의 마지막 기록은 12-01 `00167-sal` 이고 이 문서 담당은 클라우드를 조회하지 않았다) · DB 세 개(#843 · #845 · #851)는 모두 12-12 운영 적용(MCP `list_migrations` 로 확인, 원격 126개)**. (종전 서술 2026-12-12 오전: "DB 는 #851 만 운영 적용 확인, 나머지 둘은 적용 여부 확인 필요")
 
-마이그레이션은 세 개다(`20261212100000_home_stats_signups_include_pending_withdrawn` · `20261212120000_create_withdrawal_reasons` · `20261212125000_admin_stats_exclude_test_school`). 새 환경변수 · 시크릿 · Scheduler job 은 없다. 저장소는 126개이고 운영(원격 이력)도 126개라고 대장이 전했다(`docs/ERD.md` 상태줄) — 그 가운데 이름까지 확인한 것은 `admin_stats_exclude_test_school` 하나뿐이다.
+마이그레이션은 세 개다(`20261212100000_home_stats_signups_include_pending_withdrawn` · `20261212120000_create_withdrawal_reasons` · `20261212125000_admin_stats_exclude_test_school`). 새 환경변수 · 시크릿 · Scheduler job 은 없다. 저장소는 126개이고 운영(원격 이력)도 126개다. 세 개 모두 12-12 에 운영 적용됐고 MCP `list_migrations`(읽기)로 확인했다(원격 version 은 적용 시각이라 파일 이름과 다르다 — 위 「확인하지 못한 것」 · `docs/ERD.md` 상태줄). (종전 서술 2026-12-12 오전: "그 가운데 이름까지 확인한 것은 `admin_stats_exclude_test_school` 하나뿐이다.")
 
 | PR | 바뀐 것 | DB · env |
 | --- | --- | --- |
@@ -1908,7 +1908,7 @@ gcloud scheduler jobs create http campus-mate-card-reminder \
 | #851 `fix/admin-stats-exclude-test-school` | **관리자 웹 숫자 · 그래프에서 시험 학교(`region_group = 'e2e'`, 테스트대학 · 심사 계정 소속)를 뺀다**(2026-12-12 사용자 「테스트대학은 집계 빼줘」, 범위는 「숫자 · 그래프 전부에서」 — 대시보드 첫 화면 + 매칭 현황). DB 함수 넷: `admin_stats_overview`(상태별 인원 · 오늘 · 7일 가입) · `admin_stats_daily`(가입 수 · 일별) · `admin_matching_summary` · `admin_matching_daily`(카드를 받은 사람이 시험 사람이면 빼고, 매칭 · 카톡 공유는 한쪽만 시험 학교여도 뺀다). 열린 신고 · 검수 대기 · 한 줄 목록(`admin_matching_pairs` · `admin_universities_status`)은 그대로다. 학교가 없는 프로필은 시험 사람이 아니라 종전처럼 센다. **2026-12-12 운영 DB 적용(원격 이름 `admin_stats_exclude_test_school`, 원격 총 126개 — 대장 전달 값)**. 설명은 `docs/ERD.md` §7 관리자 DB 함수 목록 | DB `20261212125000`. 되돌리기: `20261018150000_admin_stats_matching.sql` 의 함수 본문을 `create or replace` 로 다시 적용 |
 
 - **앱 쪽(앱 PR #846 · #847 · #849 · #852, 앱 1.0.9)**: 탈퇴 사유 시트(§8.8 `account-delete-sheet` · 화면 17) · 홈 통계 줄(pen 28-A, §8.9) · 앱바 공통 부품 `EditAppBar`(§12.1) · 내 프로필 맨 위 친구 초대 줄(§9 화면 15 · 16i)은 `frontend/docs/DESIGN.md` 에 적었다. 홈 통계 줄은 서버가 칸을 안 주면(옛 서버) 0 으로 읽어 줄째 숨는다 — #847.
-- **확인하지 못한 것**: 이 절 서버 변경이 나가는 리비전 이름 · 날짜, `home_stats` 와 `withdrawal_reasons` 마이그레이션의 운영 적용 여부, 앱 1.0.9 빌드 · 스토어 상태. 위 값이 정해지면 §5 와 이 절 제목을 고친다(종전 서술은 지우지 않는다).
+- **확인하지 못한 것**: 이 절 서버 변경이 나가는 리비전 이름 · 날짜, 앱 1.0.9 빌드 · 스토어 상태. (DB 쪽은 확인됐다: `home_stats_signups_include_pending_withdrawn`(원격 version `20261212025811`) · `create_withdrawal_reasons`(`20261212025822`) · `admin_stats_exclude_test_school`(`20261212121223`)이 모두 12-12 운영 적용이다. 종전 서술은 앞 둘의 적용 여부를 확인 필요로 적었다.) 위 값이 정해지면 §5 와 이 절 제목을 고친다(종전 서술은 지우지 않는다).
 
 ## 5. 현재 배포 상태 (아래 표는 2026-11-14 새벽 기준 — 2026-11-16 개정은 개정 5 바로 아래 네 문단(종전 서술: "첫 네 문단", 그 앞 "첫 세 문단"), 2026-11-17 개정 5 는 개정 6 바로 아래 문단, 2026-11-18 개정 6 은 개정 7 바로 아래 문단, 2026-11-18 개정 7 은 개정 8 바로 아래 문단, 지금 운영은 2026-12-01 개정 8 — 맨 위 문단)
 
