@@ -1,6 +1,6 @@
 """관리자 결제 조회(설계 10-18 §8-5, 화면 A8). 읽기만 한다 — 하트를 주는 일은 사용자 상세의 하트 조정이다.
 
-경로 이름은 e2e/area4_extra.py 의 하트 환급 · 구매 금지어에 걸리지 않게 지었다(orders · shortfall · frequent-returns · summary · daily).
+경로 이름은 e2e/area4_extra.py 의 하트 환급 · 구매 금지어에 걸리지 않게 지었다(orders · shortfall · frequent-returns · summary · daily · monthly).
 시험 결제(is_test)는 매출 · 그래프 · 못 거둔 하트에서 빠지고(DB 함수), 주문 번호로 직접 찾을 때만 보인다.
 주문 번호는 GET 쿼리가 아니라 본문으로 받는다(요청 로그에 남지 않게 — 설계 §14-3 과 같은 이유).
 """
@@ -93,6 +93,46 @@ async def get_frequent_returns(page: Page = Depends(page_query), caller: AdminCa
 @router.get("/daily")
 async def get_daily(days: int = Query(30, ge=1, le=90), caller: AdminCaller = Depends(get_admin_caller)) -> dict:
     return {"days": [_day(row) for row in await _repo(caller).billing_daily(days)]}
+
+
+_STORE_KEYS = {"play_store": "google", "app_store": "apple"}
+
+
+def _month_keys(today: date, months: int) -> list[str]:
+    """이번 달까지 months 개의 'YYYY-MM', 오래된 순."""
+    last = today.year * 12 + today.month - 1
+    return [f"{index // 12}-{index % 12 + 1:02d}" for index in range(last - months + 1, last + 1)]
+
+
+def _empty_month(key: str) -> dict:
+    return {"month": key, "revenue_krw": 0, "order_count": 0, "refunded_krw": 0,
+            "google": {"revenue_krw": 0, "order_count": 0}, "apple": {"revenue_krw": 0, "order_count": 0}}
+
+
+def _monthly(keys: list[str], rows: list[dict]) -> list[dict]:
+    """구매 줄을 한국 시간 구매 달로 묶는다.
+    shortcut: admin_billing_daily 와 같은 규칙(is_test 제외 · granted=매출 · refunded=환불)을 따로 적용
+    (supabase/migrations/20261018120000_admin_users_billing.sql:111) — 규칙을 바꾸면 둘 다, 건수가 많아지면 DB 함수로."""
+    months = {key: _empty_month(key) for key in keys}
+    for row in rows:
+        month = months.get(f"{datetime.fromisoformat(row['purchased_at']).astimezone(SEOUL):%Y-%m}")
+        if month is None:
+            continue
+        if row["status"] == "refunded":
+            month["refunded_krw"] += row["price_krw"]
+            continue
+        for bucket in (month, month[_STORE_KEYS[row["store"]]]):
+            bucket["revenue_krw"] += row["price_krw"]
+            bucket["order_count"] += 1
+    return list(months.values())
+
+
+@router.get("/monthly")
+async def get_monthly(months: int = Query(12, ge=1, le=24), caller: AdminCaller = Depends(get_admin_caller)) -> dict:
+    """한국 시간 달별 매출(이번 달은 오늘까지), 오래된 순으로 정확히 months 줄 — 합계와 구글 · 애플 금액/건수. 숫자만."""
+    keys = _month_keys(_today(), months)
+    first = datetime.strptime(keys[0], "%Y-%m").replace(tzinfo=SEOUL)
+    return {"months": _monthly(keys, await _repo(caller).real_purchases_since(first))}
 
 
 @router.get("/summary")

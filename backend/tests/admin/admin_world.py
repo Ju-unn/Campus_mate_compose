@@ -29,8 +29,17 @@ def target_profile(**overrides) -> dict:
             "universities": {"name": "테스트대학교"}, **overrides}
 
 
+# 신고한 사람(reporter:profiles!reporter_id(...)). 대상과 같은 칸만 임베드된다.
+REPORTER_ID = "ffffffff-0000-0000-0000-00000000000f"
+
+
+def reporter_profile(**overrides) -> dict:
+    return {"id": REPORTER_ID, "nickname": "소나기", "status": "active", "auto_hidden_at": None,
+            "universities": {"name": "시험대학교"}, **overrides}
+
+
 def report(rid: str, *, target_type: str = "profile", target_id: str = TARGET, snapshot: dict | None = None,
-           profile: dict | None | str = "default", status: str = "open",
+           profile: dict | None | str = "default", reporter: dict | None | str = "default", status: str = "open",
            created_at: str = "2026-10-18T01:00:00+00:00") -> dict:
     """reports 한 줄 — 서버가 고르는 select(사본 + 대상 프로필 임베드)를 PostgREST 가 돌려주는 모양."""
     snapshot = snapshot if snapshot is not None else {
@@ -41,6 +50,7 @@ def report(rid: str, *, target_type: str = "profile", target_id: str = TARGET, s
         "id": rid, "target_type": target_type, "target_id": target_id, "reason": "abuse", "reason_note": None,
         "status": status, "created_at": created_at, "resolved_at": None,
         "target_profile": target_profile() if profile == "default" else profile,
+        "reporter": reporter_profile() if reporter == "default" else reporter,
         # 서버 select 의 별칭 preview_question:target_snapshot->>question — PostgREST 는 그 칸이 없는 사본이면 null 을 돌려준다.
         "preview_question": snapshot.get("question"),
         # 댓글 신고의 목록 한 줄 요약(별칭 preview_body:target_snapshot->>body) — 사본에 body 칸이 없으면 null.
@@ -445,6 +455,11 @@ class AdminWorld:
             return httpx.Response(200, json=[], headers={"Content-Range": f"*/{count}"})
         if path == "/rest/v1/purchases" and method == "GET" and "is_test" in params:  # 최근 결제 목록(쪽 · 건수)
             rows = [r for r in self.purchases if str(r["is_test"]).lower() == params["is_test"].removeprefix("eq.")]
+            if "purchased_at" in params:  # 달별 매출의 gte.<한국 시간 첫 달 1일> — 글자가 아니라 시각으로 비교한다
+                since = datetime.fromisoformat(params["purchased_at"].removeprefix("gte."))
+                rows = [r for r in rows if datetime.fromisoformat(r["purchased_at"]) >= since]
+            if "id" in params:  # read_all_pages 의 이어 읽기(keyset): id=gt.<앞 쪽 마지막 id>
+                rows = [r for r in rows if r["id"] > params["id"].removeprefix("gt.")]
             rows = _ordered_by(rows, params["order"])
             return page_response(request, [_project(r, params["select"]) for r in rows])
         if path == "/rest/v1/purchases" and method == "GET":

@@ -65,17 +65,27 @@ def _preview(row: dict) -> str | None:
     return text if len(text) <= PREVIEW_CHARS else text[:PREVIEW_CHARS] + "…"
 
 
+def _person(profile: dict | None) -> dict | None:
+    """신고 줄의 사람 한 명(대상 · 신고자 같은 모양). 계정이 지워졌으면(on delete set null) None."""
+    return None if profile is None else {
+        "id": profile["id"], "nickname": profile["nickname"], "university": profile["universities"]["name"],
+        "status": profile["status"], "auto_hidden_at": profile["auto_hidden_at"],
+    }
+
+
+def _reporter(row: dict) -> dict | None:
+    """그 줄의 신고자. 탈퇴했거나 지워졌으면 None — 신고자 쪽은 대상보다 보수적으로(대장 결정 12-12)."""
+    profile = row["reporter"]
+    return None if profile is None or profile["status"] == "withdrawn" else _person(profile)
+
+
 def _summary(row: dict) -> dict:
     """목록 한 줄. 접수 뒤 지난 시간은 웹이 created_at 으로 그린다."""
-    profile = row["target_profile"]
     return {
         "id": row["id"], "target_type": row["target_type"], "target_id": row["target_id"],
         "reason": row["reason"], "reason_note": row["reason_note"], "status": row["status"],
         "created_at": row["created_at"], "resolved_at": row["resolved_at"], "preview": _preview(row),
-        "target_profile": None if profile is None else {
-            "id": profile["id"], "nickname": profile["nickname"], "university": profile["universities"]["name"],
-            "status": profile["status"], "auto_hidden_at": profile["auto_hidden_at"],
-        },
+        "target_profile": _person(row["target_profile"]), "reporter": _reporter(row),
     }
 
 
@@ -113,7 +123,8 @@ async def _open_reporters(caller: AdminCaller, target: str | None) -> int:
 
 
 async def _other_reports(repo: AdminRepository, target: str | None, report_id: str) -> list[dict]:
-    return [] if target is None else await repo.fetch_other_reports(target, report_id)
+    rows = [] if target is None else await repo.fetch_other_reports(target, report_id)
+    return [{**row, "reporter": _reporter(row)} for row in rows]
 
 
 async def detail(caller: AdminCaller, report_id: UUID) -> dict:
