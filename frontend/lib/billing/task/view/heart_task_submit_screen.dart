@@ -10,6 +10,7 @@ import 'package:campus_mate/billing/task/viewmodel/heart_task_submit_view_model.
 import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/common/widgets/app_button.dart';
 import 'package:campus_mate/common/widgets/app_toast.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/common/widgets/muted_text_button.dart';
 import 'package:campus_mate/consent/model/repository/open_url.dart';
 import 'package:campus_mate/core/l10n/error_text.dart';
@@ -122,25 +123,7 @@ class _HeartTaskSubmitScreenState extends ConsumerState<HeartTaskSubmitScreen> {
     final toast = _toast;
     return Scaffold(
       // pen `k9nvth`: 17c 와 같은 규격 — 뒤로 `syyGc` 48(arrow-left 22), 제목 x60.
-      appBar: AppBar(
-        leadingWidth: 56,
-        titleSpacing: AppSpacing.xxs,
-        leading: Navigator.of(context).canPop()
-            // 18a 와 같다 — Align 이 없으면 leading 칸이 56 으로 늘어나 pen `syyGc` 48×48(8,4)과 달라진다.
-            ? Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.xs),
-                  child: IconButton(
-                    tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(AppIcons.arrowLeft, size: 22, color: AppColors.ink),
-                  ),
-                ),
-              )
-            : null,
-        title: Text(l10n.billingTaskSubmitTitle, style: AppTypography.navTitle),
-      ),
+      appBar: EditAppBar.nav(title: l10n.billingTaskSubmitTitle),
       body: SafeArea(
         // pen `re6T6`: 세로 간격 16, 안쪽 16.
         child: ListView(
