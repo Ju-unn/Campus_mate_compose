@@ -6,12 +6,12 @@ import 'package:campus_mate/core/theme/app_spacing.dart';
 import 'package:campus_mate/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
 
-/// 시트 · 기다리는 중 · 나도 하기 카드 그림(pen 시트 `Y9urLr` · 카드 `uAtCD` · `iS0oy`, 모두 투표함 x5QLa).
-/// 사용자가 그림을 바꿀지 정하는 중이라(대장 결정 7) 그림은 이 상수 한 곳에서만 읽는다.
-const AppIcon3d pairGameCardArt = AppIcon3d.vote;
+/// 시트 · 기다리는 중 · 나도 하기 카드 그림(pen 시트 `Y9urLr` · 카드 `uAtCD` · `iS0oy`, 코랄 투표함 — 사용자가 고른 새 그림).
+/// 그림은 이 상수 한 곳에서만 읽는다(대장 결정 7).
+const AppIcon3d pairGameCardArt = AppIcon3d.voteCoral;
 
-/// 결과 카드 그림(pen `dipJg`, 반짝임 ulHL7). 대장 결정 7 — 이 상수 한 곳에서만 읽는다.
-const AppIcon3d pairGameResultArt = AppIcon3d.sparkles;
+/// 결과 카드 그림(pen `dipJg`, 코랄 반짝임 — 사용자가 고른 새 그림). 대장 결정 7 — 이 상수 한 곳에서만 읽는다.
+const AppIcon3d pairGameResultArt = AppIcon3d.sparklesCoral;
 
 /// 방 안 카드 이름표 · 칩 · 안내 줄 글자(pen 12 / 렌더 16). 굵기만 곳마다 다르다.
 final TextStyle pairGameSmallText = AppTypography.caption.copyWith(height: 16 / 12);

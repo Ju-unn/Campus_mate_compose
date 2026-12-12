@@ -26,6 +26,7 @@ import 'package:campus_mate/core/offline/offline_screen.dart';
 import 'package:campus_mate/core/router/app_routes.dart';
 import 'package:campus_mate/core/router/auth_redirect.dart';
 import 'package:campus_mate/faq/view/faq_screen.dart';
+import 'package:campus_mate/fortune/view/fortune_screen.dart';
 import 'package:campus_mate/friend_review/view/friend_code_screen.dart';
 import 'package:campus_mate/friend_review/view/friend_review_compose_sheet.dart';
 import 'package:campus_mate/friend_review/view/received_reviews_screen.dart';
@@ -266,6 +267,7 @@ abstract final class AppRouter {
       ),
       _PlatformRoute(path: AppRoutes.notifications, builder: (context, state) => const NotificationsScreen()),
       _PlatformRoute(path: AppRoutes.events, builder: (context, state) => const EventComingScreen()),
+      _PlatformRoute(path: AppRoutes.fortune, builder: (context, state) => const FortuneScreen()),
       _TabRoute(path: AppRoutes.today, builder: (context, state) => const BackExitScope(child: TodayCardsScreen())),
       _PlatformRoute(
         path: '${AppRoutes.cardDetail}/:cardId',

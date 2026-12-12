@@ -84,7 +84,7 @@ void main() {
       const EdgeInsets.fromLTRB(16, 16, 16, 14),
     );
     final art = tester.widget<Icon3d>(find.descendant(of: hero, matching: find.byType(Icon3d)));
-    expect((art.icon, art.size), (pairGameResultArt, 52));
+    expect((art.icon, art.size), (AppIcon3d.sparklesCoral, 52));
     final title = styleOf(tester, '5개 중 3개 같았어요');
     expect((title.fontSize, title.fontWeight, title.color), (18, FontWeight.w700, AppColors.ink));
     final eyebrow = styleOf(tester, '우리 통할까? 결과');

@@ -33,7 +33,7 @@ HOME_PEOPLE_COUNT = 12
 HOME_PEOPLE_MIN = 5
 
 
-# 리뷰 띠의 실제 스토어 별점(home/store_ratings.py) — 프로세스에 하나라 몇 시간 캐시된다. 시험이 바꿔 끼운다.
+# 홈 숫자 줄 리뷰 칸(앱 homeStatReviewKey)의 실제 스토어 별점(home/store_ratings.py) — 프로세스에 하나라 몇 시간 캐시된다. 시험이 바꿔 끼운다.
 STORE_RATINGS = StoreRatings()
 
 # 옛 앱(1.0.0 ~ 1.0.2)이 읽는 두 칸은 늘 0 이다(띠가 숨는다). 사람이 env(STORE_RATING · STORE_RATING_COUNT)로 넣던 값은
@@ -129,9 +129,6 @@ async def get_home_summary(caller: Caller = Depends(get_verified_caller)) -> dic
     # 스토어 별점은 DB 읽기와 겹쳐 받는다(캐시가 비었을 때만 바깥으로 나가고, 길어도 몇 초 안에 끝난다).
     ratings = asyncio.create_task(STORE_RATINGS.get(client, StoreRatingSettings().play_reports_bucket))
     stats = await repo.fetch_stats()
-    # 초반엔 작은 숫자가 오히려 휑해 보인다 — 앱이 0 인 칸을 숨기니(셋 다 0 이면 행 전체) 0 으로 내린다. DB 값은 그대로다.
-    if stats["signups"] < settings.home_stats_min_signups:
-        stats = {**stats, "delivered_cards": 0, "signups": 0, "conversations_started": 0}
     me = await repo.fetch_completion_materials(profile_id)
     materials = {
         # embed count 는 [{"count": n}] 모양이다.
@@ -153,6 +150,9 @@ async def get_home_summary(caller: Caller = Depends(get_verified_caller)) -> dic
         "signups": stats["signups"],
         "conversations_started": stats["conversations_started"],
         "campuses": stats["campuses"],
+        # 이어진 매칭 수(말풍선과 상관없이, 시험 학교 제외). 새 앱 숫자 줄이 읽는다 — 옛 앱은 모르는 칸이라 읽지 않는다.
+        # 옛 DB 함수(4칸)는 이 칸이 없다 — 배포 순서가 꼬이거나 DB 를 되돌려도 500 대신 0 이다.
+        "matches": stats.get("matches", 0),
         # 퍼센트는 옛 앱이 읽는다(그대로). 새 앱은 안 채운 항목 목록으로 칩을 그린다(2026-11-15).
         "profile_completion_percent": completion_percent(**materials),
         "profile_completion_missing": completion_missing(**materials),

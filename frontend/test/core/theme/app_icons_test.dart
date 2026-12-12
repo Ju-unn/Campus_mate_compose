@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:campus_mate/core/theme/app_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -40,6 +42,18 @@ void main() {
     expect(AppIcons.contactRound, LucideIcons.contactRound);
     expect(AppIcons.trash2, LucideIcons.trash2);
     expect(AppIcons.eye, LucideIcons.eye);
+    expect(AppIcons.flame, LucideIcons.flame);
+    expect(AppIcons.pointer, LucideIcons.pointer);
+    expect(AppIcons.mapPin, LucideIcons.mapPin);
+    expect(AppIcons.alarmClock, LucideIcons.alarmClock);
     expect(AppIcons.game, LucideIcons.gamepad2);
+  });
+
+  test('우리 통할까? 코랄 3D 두 장은 기존 반짝임 · 투표와 다른 파일이고 assets/icons/ 에 있다', () {
+    expect(AppIcon3d.sparklesCoral.asset, 'assets/icons/ui-3d-sparkles-coral.webp');
+    expect(AppIcon3d.voteCoral.asset, 'assets/icons/ui-3d-vote-coral.webp');
+    for (final icon in [AppIcon3d.sparklesCoral, AppIcon3d.voteCoral]) {
+      expect(File(icon.asset).existsSync(), isTrue, reason: icon.asset);
+    }
   });
 }

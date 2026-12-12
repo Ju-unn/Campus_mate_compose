@@ -3,7 +3,7 @@ abstract final class Env {
   /// FastAPI 백엔드 기본 URL (`--dart-define=API_BASE_URL=...`).
   static const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
-  /// 앱 스토어 리뷰 페이지 주소 (`--dart-define=STORE_REVIEW_URL=...`). 비어 있는 동안 홈의 "리뷰 남기기" 는 "곧 열려요" 만 보여 준다.
+  /// 앱 스토어 리뷰 페이지 주소 (`--dart-define=STORE_REVIEW_URL=...`). 지금 앱은 읽지 않는다 — 홈 숫자 줄 리뷰 칸(homeStatReviewKey)은 store_listing.dart reviewUrl() 을 연다.
   static const storeReviewUrl = String.fromEnvironment('STORE_REVIEW_URL');
 
   /// 카카오 네이티브 앱 키 (`--dart-define=KAKAO_NATIVE_APP_KEY=...`). 비어 있으면 `KakaoSdk.init` 을 건너뛰고 카카오 버튼은 실패 토스트.

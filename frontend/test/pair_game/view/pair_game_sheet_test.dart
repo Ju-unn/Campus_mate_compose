@@ -93,7 +93,7 @@ void main() {
 
     final icons = {for (final icon in tester.widgetList<Icon3d>(find.byType(Icon3d))) icon.icon: icon.size};
     expect(icons, {
-      AppIcon3d.vote: 48,
+      AppIcon3d.voteCoral: 48,
       AppIcon3d.heart: 20,
       AppIcon3d.chat: 20,
       AppIcon3d.calendar: 20,

@@ -15,13 +15,22 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   late int instagramTaps;
   late int inquiryTaps;
+  late int reviewTaps;
 
   setUp(() {
     instagramTaps = 0;
     inquiryTaps = 0;
+    reviewTaps = 0;
   });
 
-  Future<void> pump(WidgetTester tester, {double textScale = 1, (int, int, int) stats = (0, 0, 0)}) async {
+  /// [stats] = (가입자 수, 매칭 성립 쌍). [rating] 은 리뷰 칸 평점(0 = 없음), [store] 가 false 면 스토어가 없는 기기(웹 · 데스크톱).
+  Future<void> pump(
+    WidgetTester tester, {
+    double textScale = 1,
+    (int, int) stats = (0, 0),
+    double rating = 0,
+    bool store = true,
+  }) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -35,11 +44,12 @@ void main() {
             body: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: HomeGrid(
-                deliveredCards: stats.$1,
-                signups: stats.$2,
-                conversationsStarted: stats.$3,
+                signups: stats.$1,
+                matches: stats.$2,
+                reviewRating: rating,
                 onInstagram: () => instagramTaps++,
                 onInquiry: () => inquiryTaps++,
+                onReviewTap: store ? () => reviewTaps++ : null,
               ),
             ),
           ),
@@ -65,11 +75,11 @@ void main() {
     expect(inquiry.right, 16 + 328);
   });
 
-  testWidgets('통계가 모두 0(문턱 아래 · 옛 서버) — 통계 줄 · 위 여백이 없고 이벤트 · 곧 열려요 · 에브리타임 칸도 없다', (tester) async {
+  testWidgets('통계가 모두 0(문턱 없이 정말 0 · 옛 서버) —통계 줄 · 위 여백이 없고 이벤트 · 곧 열려요 · 에브리타임 칸도 없다', (tester) async {
     await pump(tester);
 
     expect(find.byType(StatTile), findsNothing);
-    for (final gone in ['전달된 카드', '가입 수', '시작된 대화', '이벤트', '곧 열려요', '에브리타임']) {
+    for (final gone in ['전달된 카드', '가입 수', '시작된 대화', '가입자 수', '매칭 성립 쌍', '리뷰', '이벤트', '곧 열려요', '에브리타임']) {
       expect(find.text(gone), findsNothing, reason: gone);
     }
     expect(find.byIcon(AppIcons.hourglass), findsNothing);
@@ -225,13 +235,14 @@ void main() {
     });
   }
 
-  // 28-A 통계 줄 X5WJO(HomeTileGrid v2 `R62HQ` 안) — 타일 마스터 `BeClX` 104×112, 칸 사이 8, 링크 줄 위 8.
+  // 통계 줄 X5WJO(HomeTileGrid v2 `R62HQ` 인스턴스 `jsmAa`, 30번 판 yjnLh 12-12) — 가입자 수 `oy8UU` · 매칭 성립 쌍 `Mohrg`(타일 마스터 `BeClX`)
+  // · 리뷰 `w6Snz`(마스터 `hUfzV`), 칸 104×112 · 사이 8 · 링크 줄 위 8.
   group('통계 줄 X5WJO', () {
-    const statLabels = ['전달된 카드', '가입 수', '시작된 대화'];
+    const statLabels = ['가입자 수', '매칭 성립 쌍', '리뷰'];
     Finder statOf(String label) => find.ancestor(of: find.text(label), matching: find.byType(StatTile));
 
-    testWidgets('세 칸 104×112 · 사이 8 · 링크 줄 위 8 · 전체 328×200, 값 611 · 89 · 68', (tester) async {
-      await pump(tester, stats: (611, 89, 68));
+    testWidgets('세 칸 순서 가입자 수 · 매칭 성립 쌍 · 리뷰, 104×112 · 사이 8 · 링크 줄 위 8 · 전체 328×200, 값 193 · 79 · 5.0', (tester) async {
+      await pump(tester, stats: (193, 79), rating: 5);
 
       expect(tester.getSize(find.byType(HomeGrid)), const Size(328, 200));
       final rects = [for (final label in statLabels) tester.getRect(statOf(label))];
@@ -239,32 +250,39 @@ void main() {
         expect(rect.size, const Size(104, 112));
         expect(rect.top, tester.getTopLeft(find.byType(HomeGrid)).dy);
       }
+      expect(rects[0].left, tester.getTopLeft(find.byType(HomeGrid)).dx);
       expect(rects[1].left - rects[0].right, 8);
       expect(rects[2].left - rects[1].right, 8);
       expect(tester.getRect(tileOf('인스타그램')).top - rects[0].bottom, 8);
-      for (final (label, value) in [('전달된 카드', '611'), ('가입 수', '89'), ('시작된 대화', '68')]) {
+      for (final (label, value) in [('가입자 수', '193'), ('매칭 성립 쌍', '79'), ('리뷰', '5.0')]) {
         expect(find.descendant(of: statOf(label), matching: find.text(value)), findsOneWidget, reason: label);
       }
     });
 
     testWidgets('천 단위 쉼표 — 12480 → 12,480', (tester) async {
-      await pump(tester, stats: (12480, 1000, 999));
+      await pump(tester, stats: (12480, 1000));
 
       expect(find.text('12,480'), findsOneWidget);
       expect(find.text('1,000'), findsOneWidget);
-      expect(find.text('999'), findsOneWidget);
     });
 
-    testWidgets('0 인 칸은 숨기고 남은 칸이 폭을 나눈다(DESIGN §8.9 규칙 4)', (tester) async {
-      await pump(tester, stats: (0, 89, 68));
+    testWidgets('매칭 성립 쌍이 0 이면 숨기고 남은 칸이 폭을 나눈다(DESIGN §8.9 규칙 4)', (tester) async {
+      await pump(tester, stats: (89, 0), rating: 4.6);
 
-      expect(find.text('전달된 카드'), findsNothing);
-      expect(tester.getSize(statOf('가입 수')), const Size(160, 112));
-      expect(tester.getSize(statOf('시작된 대화')), const Size(160, 112));
+      expect(find.text('매칭 성립 쌍'), findsNothing);
+      expect(tester.getSize(statOf('가입자 수')), const Size(160, 112));
+      expect(tester.getSize(statOf('리뷰')), const Size(160, 112));
     });
 
-    testWidgets('타일 `BeClX` — canvas · 모서리 14 · 테두리 없음 · 그림자 homeTileLow, 누르지 않는다', (tester) async {
-      await pump(tester, stats: (611, 89, 68));
+    testWidgets('가입자 수가 0 이면 숨긴다', (tester) async {
+      await pump(tester, stats: (0, 79), rating: 4.6);
+
+      expect(find.text('가입자 수'), findsNothing);
+      expect(tester.getSize(statOf('매칭 성립 쌍')), const Size(160, 112));
+    });
+
+    testWidgets('타일 `BeClX` · `hUfzV` — canvas · 모서리 14 · 테두리 없음 · 그림자 homeTileLow, 가입자 수 · 매칭은 누르지 않는다', (tester) async {
+      await pump(tester, stats: (193, 79), rating: 5);
 
       for (final label in statLabels) {
         final box = find.descendant(of: statOf(label), matching: find.byType(Container)).first;
@@ -273,37 +291,40 @@ void main() {
         expect(decoration.borderRadius, BorderRadius.circular(14), reason: label);
         expect(decoration.border, isNull, reason: label);
         expect(decoration.boxShadow, AppElevation.homeTileLow, reason: label);
-        expect(find.descendant(of: statOf(label), matching: find.byType(InkWell)), findsNothing, reason: label);
+      }
+      for (final label in ['가입자 수', '매칭 성립 쌍']) {
+        expect(find.ancestor(of: find.text(label), matching: find.byType(InkWell)), findsNothing, reason: label);
       }
     });
 
     testWidgets('숫자 24/700 primaryText lh1.35 자간 −0.48 · 라벨 12/600 muted lh1.4', (tester) async {
-      await pump(tester, stats: (611, 89, 68));
+      await pump(tester, stats: (193, 79), rating: 5);
 
-      final value = tester.widget<Text>(find.text('611')).style!;
+      final value = tester.widget<Text>(find.text('193')).style!;
       expect(value.fontSize, 24);
       expect(value.fontWeight, FontWeight.w700);
       expect(value.height, 1.35);
       expect(value.letterSpacing, -0.48);
       expect(value.color, AppColors.primaryText);
       expect(value.fontFamily, AppTypography.headline.fontFamily);
-      final label = tester.widget<Text>(find.text('전달된 카드')).style!;
+      final label = tester.widget<Text>(find.text('가입자 수')).style!;
       expect(label.fontSize, 12);
       expect(label.fontWeight, FontWeight.w600);
       expect(label.height, 1.4);
       expect(label.color, AppColors.muted);
     });
 
+    // pen 그림: 가입자 수 join ×1.16(`oy8UU/QShQ4` transform) · 매칭 ui-3d-heart · 리뷰 feature-icon-star-3d(`QoChn`), 둘 다 transform 없음.
     const arts = [
-      ('전달된 카드', AppIcon3d.send, 1.25),
-      ('가입 수', AppIcon3d.join, 1.16),
-      ('시작된 대화', AppIcon3d.chat, 1.0),
+      ('가입자 수', AppIcon3d.join, 1.16),
+      ('매칭 성립 쌍', AppIcon3d.heart, 1.0),
+      ('리뷰', AppIcon3d.star, 1.0),
     ];
     Finder artOf(String label) => find.descendant(of: statOf(label), matching: find.byType(Icon3d));
     Finder clipOf(String label) => find.ancestor(of: artOf(label), matching: find.byType(ClipRect)).first;
 
-    testWidgets('그림 칸 44 안 3D 그림 — 보냄 ×1.25 · 가입 ×1.16 · 대화 그대로를 그 크기로 풀어 그린다(흐림 없음), 칸 → 2 → 숫자 → 2 → 라벨 세로 가운데', (tester) async {
-      await pump(tester, stats: (611, 89, 68));
+    testWidgets('그림 칸 44 안 3D 그림 — 가입 ×1.16 · 하트 · 별 그대로를 그 크기로 풀어 그린다(흐림 없음), 칸 → 2 → 숫자 → 2 → 라벨 세로 가운데', (tester) async {
+      await pump(tester, stats: (193, 79), rating: 5);
 
       for (final (label, icon, scale) in arts) {
         expect(tester.widget<Icon3d>(artOf(label)).icon, icon, reason: label);
@@ -318,11 +339,11 @@ void main() {
         expect(slot.top - tile.top, closeTo(tile.bottom - text.bottom, 0.01), reason: label);
         expect(slot.center.dx, tile.center.dx, reason: label);
       }
-      expect(tester.getRect(find.text('611')).top - (tester.getRect(clipOf('전달된 카드')).bottom + 2), closeTo(2, 0.01));
+      expect(tester.getRect(find.text('193')).top - (tester.getRect(clipOf('가입자 수')).bottom + 2), closeTo(2, 0.01));
     });
 
-    testWidgets('자르는 틀은 pen 그림 사각형 40×40(`QShQ4`) — 그림 칸 44 가 아니다', (tester) async {
-      await pump(tester, stats: (611, 89, 68));
+    testWidgets('자르는 틀은 pen 그림 사각형 40×40(`QShQ4` · `QoChn`) — 그림 칸 44 가 아니다', (tester) async {
+      await pump(tester, stats: (193, 79), rating: 5);
 
       for (final (label, _, _) in arts) {
         expect(tester.getSize(clipOf(label)), const Size(40, 40), reason: label);
@@ -331,7 +352,7 @@ void main() {
 
     for (final scale in [1.5, 2.0]) {
       testWidgets('글자 $scale 배 — 통계 칸이 넘치지 않고 늘어난다', (tester) async {
-        await pump(tester, textScale: scale, stats: (12480, 862, 391));
+        await pump(tester, textScale: scale, stats: (12480, 862), rating: 4.6);
 
         expect(tester.takeException(), isNull);
         for (final label in statLabels) {
@@ -342,5 +363,91 @@ void main() {
         }
       });
     }
+  });
+
+  // 리뷰 칸 = pen 새 컴포넌트 `hUfzV`(인스턴스 `w6Snz`, 12-12 사용자 「리뷰 칸 누르면 리뷰 쓰기로 가게 해줘」) — 옛 리뷰 띠 자리를 칸 하나로 옮겼다.
+  group('리뷰 칸 hUfzV', () {
+    Finder review() => find.byKey(homeStatReviewKey);
+
+    testWidgets('칸 전체(모서리 끝까지)가 누르는 영역 — 누르면 onReviewTap', (tester) async {
+      await pump(tester, stats: (193, 79), rating: 5);
+
+      // 링크 칸 시험과 같은 6 — 모서리 14 로 둥글게 잘린 칸 안쪽 끝이다.
+      await tester.tapAt(tester.getBottomRight(review()) - const Offset(6, 6));
+      await tester.tapAt(tester.getTopLeft(review()) + const Offset(6, 6));
+      await tester.pump();
+
+      expect((reviewTaps, instagramTaps, inquiryTaps), (2, 0, 0));
+    });
+
+    testWidgets('평점이 없으면(0) 칸을 숨기고 남은 두 칸이 폭을 나눈다', (tester) async {
+      await pump(tester, stats: (193, 79));
+
+      expect(review(), findsNothing);
+      expect(find.text('리뷰'), findsNothing);
+      expect(tester.getSize(find.ancestor(of: find.text('가입자 수'), matching: find.byType(StatTile))), const Size(160, 112));
+    });
+
+    testWidgets('스토어가 없는 기기(onReviewTap null)면 평점이 있어도 숨긴다', (tester) async {
+      await pump(tester, stats: (193, 79), rating: 5, store: false);
+
+      expect(review(), findsNothing);
+      expect(find.text('5.0'), findsNothing);
+    });
+
+    testWidgets('셋 다 없으면(0 · 0 · 평점 없음) 통계 줄 · 아래 8 이 빠진다', (tester) async {
+      await pump(tester, rating: 5, store: false);
+
+      expect(find.byType(StatTile), findsNothing);
+      expect(tester.getSize(find.byType(HomeGrid)), const Size(328, 80));
+    });
+
+    testWidgets('숫자는 평점 소수 한 자리 — 5 → 5.0 · 4.56 → 4.6', (tester) async {
+      await pump(tester, stats: (193, 79), rating: 5);
+      expect(find.descendant(of: review(), matching: find.text('5.0')), findsOneWidget);
+
+      await pump(tester, stats: (193, 79), rating: 4.56);
+      expect(find.descendant(of: review(), matching: find.text('4.6')), findsOneWidget);
+    });
+
+    testWidgets('오른쪽 위 칩 `UsGdt` — 20 원 primaryWash · 위 6 오른쪽 6, 안에 arrow-up-right(`yjkCe`) 12 primaryText', (tester) async {
+      await pump(tester, stats: (193, 79), rating: 5);
+
+      final arrow = find.descendant(of: review(), matching: find.byIcon(AppIcons.arrowUpRight));
+      expect((tester.widget<Icon>(arrow).size, tester.widget<Icon>(arrow).color), (12.0, AppColors.primaryText));
+      final chip = find.ancestor(of: arrow, matching: find.byType(Container)).first;
+      final box = tester.widget<Container>(chip).decoration! as BoxDecoration;
+      expect((box.color, box.shape), (AppColors.primaryWash, BoxShape.circle));
+      final rect = tester.getRect(chip);
+      final tile = tester.getRect(review());
+      expect(rect.size, const Size(20, 20));
+      expect((rect.left - tile.left, rect.top - tile.top), (78, 6));
+      expect(tester.getRect(arrow).topLeft - rect.topLeft, const Offset(4, 4));
+      // 칩은 숫자 5.0 과 겹치지 않는다.
+      expect(rect.overlaps(tester.getRect(find.text('5.0'))), isFalse);
+    });
+
+    testWidgets('눌림 잉크는 칸 자기 Material 에 그린다(COMMON 4-2) — 그 Material · 누름 칸이 칸 크기 104×112', (tester) async {
+      await pump(tester, stats: (193, 79), rating: 5);
+
+      final ink = find.descendant(of: review(), matching: find.byType(InkWell));
+      final painter = find.ancestor(of: ink, matching: find.byType(Material)).first;
+      expect(tester.getSize(painter), tester.getSize(ink));
+      expect(tester.getSize(ink), const Size(104, 112));
+    });
+
+    // 다른 칸처럼 보이는 글자를 읽는다(B3 대장 결정) — 새 낭독 문구 없이 이름 「리뷰」 + 화면의 평점 글자.
+    testWidgets('낭독기 — 「리뷰 4.8」 버튼, 누르기 동작이 있다', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pump(tester, stats: (193, 79), rating: 4.8);
+
+      final data = tester.getSemantics(review()).getSemanticsData();
+      expect(data.label, contains('리뷰'));
+      expect(data.label, contains('4.8'));
+      expect(data.label, '리뷰 4.8');
+      expect(data.flagsCollection.isButton, isTrue);
+      expect(data.hasAction(SemanticsAction.tap), isTrue);
+      handle.dispose();
+    });
   });
 }

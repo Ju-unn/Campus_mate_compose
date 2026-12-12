@@ -61,7 +61,7 @@ void main() {
       );
       expect(tester.widget<ColoredBox>(find.descendant(of: hero, matching: find.byType(ColoredBox)).first).color, AppColors.primaryWash);
       final art = tester.widget<Icon3d>(find.descendant(of: hero, matching: find.byType(Icon3d)).first);
-      expect((art.icon, art.size), (pairGameCardArt, 52));
+      expect((art.icon, art.size), (AppIcon3d.voteCoral, 52));
     });
 
     testWidgets('제목 18/700 ink 1.3(pen 17 → 18) · 머리 12/700 primary-text · 반짝임 16', (tester) async {
