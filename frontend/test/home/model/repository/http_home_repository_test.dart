@@ -57,6 +57,20 @@ void main() {
     expect(summary.profileCompletionPercent, 70);
   });
 
+  test('숫자 세 칸이 없는 응답(옛 서버) — 0 으로 읽어 홈 통계 줄을 숨기게 한다', () async {
+    final client = MockClient((request) async => jsonResponse({
+          'campuses': <String>[],
+          'profile_completion_percent': 70,
+        }));
+
+    final result = await buildRepository(client).fetchSummary();
+
+    final summary = result.when<HomeSummary?>(onSuccess: (s) => s, onFailure: (_) => null)!;
+    expect(summary.deliveredCards, 0);
+    expect(summary.signups, 0);
+    expect(summary.conversationsStarted, 0);
+  });
+
   // 리뷰 띠 별점(2026-11-16 사용자 결정 「실제 스토어 값만」): 서버 store_ratings 의 내 플랫폼 값만 읽는다.
   group('스토어 별점(store_ratings)', () {
     Map<String, Object?> summaryJson(Map<String, Object?> extra) => {

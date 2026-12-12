@@ -4,6 +4,7 @@ import 'package:campus_mate/core/theme/app_elevation.dart';
 import 'package:campus_mate/core/theme/app_icons.dart';
 import 'package:campus_mate/core/theme/app_typography.dart';
 import 'package:campus_mate/home/view/home_grid.dart';
+import 'package:campus_mate/home/view/stat_tile.dart';
 import 'package:campus_mate/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -20,7 +21,7 @@ void main() {
     inquiryTaps = 0;
   });
 
-  Future<void> pump(WidgetTester tester, {double textScale = 1}) async {
+  Future<void> pump(WidgetTester tester, {double textScale = 1, (int, int, int) stats = (0, 0, 0)}) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -33,7 +34,13 @@ void main() {
           child: Scaffold(
             body: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
-              child: HomeGrid(onInstagram: () => instagramTaps++, onInquiry: () => inquiryTaps++),
+              child: HomeGrid(
+                deliveredCards: stats.$1,
+                signups: stats.$2,
+                conversationsStarted: stats.$3,
+                onInstagram: () => instagramTaps++,
+                onInquiry: () => inquiryTaps++,
+              ),
             ),
           ),
         ),
@@ -58,9 +65,10 @@ void main() {
     expect(inquiry.right, 16 + 328);
   });
 
-  testWidgets('숫자 3칸 · 이벤트 · 곧 열려요 · 에브리타임 칸은 없다', (tester) async {
+  testWidgets('통계가 모두 0(문턱 아래 · 옛 서버) — 통계 줄 · 위 여백이 없고 이벤트 · 곧 열려요 · 에브리타임 칸도 없다', (tester) async {
     await pump(tester);
 
+    expect(find.byType(StatTile), findsNothing);
     for (final gone in ['전달된 카드', '가입 수', '시작된 대화', '이벤트', '곧 열려요', '에브리타임']) {
       expect(find.text(gone), findsNothing, reason: gone);
     }
@@ -216,4 +224,123 @@ void main() {
       }
     });
   }
+
+  // 28-A 통계 줄 X5WJO(HomeTileGrid v2 `R62HQ` 안) — 타일 마스터 `BeClX` 104×112, 칸 사이 8, 링크 줄 위 8.
+  group('통계 줄 X5WJO', () {
+    const statLabels = ['전달된 카드', '가입 수', '시작된 대화'];
+    Finder statOf(String label) => find.ancestor(of: find.text(label), matching: find.byType(StatTile));
+
+    testWidgets('세 칸 104×112 · 사이 8 · 링크 줄 위 8 · 전체 328×200, 값 611 · 89 · 68', (tester) async {
+      await pump(tester, stats: (611, 89, 68));
+
+      expect(tester.getSize(find.byType(HomeGrid)), const Size(328, 200));
+      final rects = [for (final label in statLabels) tester.getRect(statOf(label))];
+      for (final rect in rects) {
+        expect(rect.size, const Size(104, 112));
+        expect(rect.top, tester.getTopLeft(find.byType(HomeGrid)).dy);
+      }
+      expect(rects[1].left - rects[0].right, 8);
+      expect(rects[2].left - rects[1].right, 8);
+      expect(tester.getRect(tileOf('인스타그램')).top - rects[0].bottom, 8);
+      for (final (label, value) in [('전달된 카드', '611'), ('가입 수', '89'), ('시작된 대화', '68')]) {
+        expect(find.descendant(of: statOf(label), matching: find.text(value)), findsOneWidget, reason: label);
+      }
+    });
+
+    testWidgets('천 단위 쉼표 — 12480 → 12,480', (tester) async {
+      await pump(tester, stats: (12480, 1000, 999));
+
+      expect(find.text('12,480'), findsOneWidget);
+      expect(find.text('1,000'), findsOneWidget);
+      expect(find.text('999'), findsOneWidget);
+    });
+
+    testWidgets('0 인 칸은 숨기고 남은 칸이 폭을 나눈다(DESIGN §8.9 규칙 4)', (tester) async {
+      await pump(tester, stats: (0, 89, 68));
+
+      expect(find.text('전달된 카드'), findsNothing);
+      expect(tester.getSize(statOf('가입 수')), const Size(160, 112));
+      expect(tester.getSize(statOf('시작된 대화')), const Size(160, 112));
+    });
+
+    testWidgets('타일 `BeClX` — canvas · 모서리 14 · 테두리 없음 · 그림자 homeTileLow, 누르지 않는다', (tester) async {
+      await pump(tester, stats: (611, 89, 68));
+
+      for (final label in statLabels) {
+        final box = find.descendant(of: statOf(label), matching: find.byType(Container)).first;
+        final decoration = tester.widget<Container>(box).decoration! as BoxDecoration;
+        expect(decoration.color, AppColors.canvas, reason: label);
+        expect(decoration.borderRadius, BorderRadius.circular(14), reason: label);
+        expect(decoration.border, isNull, reason: label);
+        expect(decoration.boxShadow, AppElevation.homeTileLow, reason: label);
+        expect(find.descendant(of: statOf(label), matching: find.byType(InkWell)), findsNothing, reason: label);
+      }
+    });
+
+    testWidgets('숫자 24/700 primaryText lh1.35 자간 −0.48 · 라벨 12/600 muted lh1.4', (tester) async {
+      await pump(tester, stats: (611, 89, 68));
+
+      final value = tester.widget<Text>(find.text('611')).style!;
+      expect(value.fontSize, 24);
+      expect(value.fontWeight, FontWeight.w700);
+      expect(value.height, 1.35);
+      expect(value.letterSpacing, -0.48);
+      expect(value.color, AppColors.primaryText);
+      expect(value.fontFamily, AppTypography.headline.fontFamily);
+      final label = tester.widget<Text>(find.text('전달된 카드')).style!;
+      expect(label.fontSize, 12);
+      expect(label.fontWeight, FontWeight.w600);
+      expect(label.height, 1.4);
+      expect(label.color, AppColors.muted);
+    });
+
+    const arts = [
+      ('전달된 카드', AppIcon3d.send, 1.25),
+      ('가입 수', AppIcon3d.join, 1.16),
+      ('시작된 대화', AppIcon3d.chat, 1.0),
+    ];
+    Finder artOf(String label) => find.descendant(of: statOf(label), matching: find.byType(Icon3d));
+    Finder clipOf(String label) => find.ancestor(of: artOf(label), matching: find.byType(ClipRect)).first;
+
+    testWidgets('그림 칸 44 안 3D 그림 — 보냄 ×1.25 · 가입 ×1.16 · 대화 그대로를 그 크기로 풀어 그린다(흐림 없음), 칸 → 2 → 숫자 → 2 → 라벨 세로 가운데', (tester) async {
+      await pump(tester, stats: (611, 89, 68));
+
+      for (final (label, icon, scale) in arts) {
+        expect(tester.widget<Icon3d>(artOf(label)).icon, icon, reason: label);
+        // 키운 그림을 Transform 으로 늘리지 않고 40×배율 크기로 직접 그린다 — Icon3d 가 그 크기 × 화소 배율로 풀어 둔다.
+        expect(tester.widget<Icon3d>(artOf(label)).size, closeTo(40 * scale, 1e-9), reason: label);
+        expect(find.descendant(of: statOf(label), matching: find.byType(Transform)), findsNothing, reason: label);
+        expect(tester.getCenter(artOf(label)), tester.getCenter(clipOf(label)), reason: label);
+        // 그림 칸 44 = 자르는 틀 40 + 둘레 2.
+        final slot = tester.getRect(clipOf(label)).inflate(2);
+        final tile = tester.getRect(statOf(label));
+        final text = tester.getRect(find.text(label));
+        expect(slot.top - tile.top, closeTo(tile.bottom - text.bottom, 0.01), reason: label);
+        expect(slot.center.dx, tile.center.dx, reason: label);
+      }
+      expect(tester.getRect(find.text('611')).top - (tester.getRect(clipOf('전달된 카드')).bottom + 2), closeTo(2, 0.01));
+    });
+
+    testWidgets('자르는 틀은 pen 그림 사각형 40×40(`QShQ4`) — 그림 칸 44 가 아니다', (tester) async {
+      await pump(tester, stats: (611, 89, 68));
+
+      for (final (label, _, _) in arts) {
+        expect(tester.getSize(clipOf(label)), const Size(40, 40), reason: label);
+      }
+    });
+
+    for (final scale in [1.5, 2.0]) {
+      testWidgets('글자 $scale 배 — 통계 칸이 넘치지 않고 늘어난다', (tester) async {
+        await pump(tester, textScale: scale, stats: (12480, 862, 391));
+
+        expect(tester.takeException(), isNull);
+        for (final label in statLabels) {
+          final owner = tester.getRect(statOf(label));
+          final text = tester.getRect(find.text(label));
+          expect(owner.contains(text.topLeft) && owner.contains(text.bottomRight - const Offset(0.01, 0.01)), isTrue, reason: label);
+          expect(owner.height, greaterThanOrEqualTo(112), reason: label);
+        }
+      });
+    }
+  });
 }
