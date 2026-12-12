@@ -24,6 +24,7 @@ from app.consents.router import router as consents_router
 from app.core.deps import get_settings
 from app.core.logs import show_info
 from app.core.read_retry import make_http_client
+from app.fortune.router import router as fortune_router
 from app.friend_reviews.router import router as friend_reviews_router
 from app.heart_tasks.router import router as heart_tasks_router
 from app.home.router import router as home_router
@@ -97,6 +98,7 @@ app.include_router(account_router)
 app.include_router(referral_router)
 app.include_router(friend_reviews_router)
 app.include_router(heart_tasks_router)
+app.include_router(fortune_router)
 app.include_router(billing_router)
 app.include_router(billing_batch_router)
 app.include_router(billing_apple_router)
