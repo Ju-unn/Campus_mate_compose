@@ -5,7 +5,8 @@ import logging
 import httpx
 import pytest
 
-from admin_world import ADMIN, MATCH, PHOTO_SIGN_PREFIX, STRANGER, TARGET, bearer, report, target_profile
+from admin_world import (ADMIN, MATCH, PHOTO_SIGN_PREFIX, REPORTER_ID, STRANGER, TARGET, bearer, report, reporter_profile,
+                         target_profile)
 
 R1 = "22222222-0000-0000-0000-000000000001"
 R2 = "22222222-0000-0000-0000-000000000002"
@@ -16,7 +17,7 @@ REPORTER = "55555555-0000-0000-0000-000000000001"
 STORAGE = "https://x.supabase.co/storage/v1"
 ADMIN_HEADERS = bearer(sub=ADMIN, aal="aal2")
 SUMMARY_KEYS = {"id", "target_type", "target_id", "reason", "reason_note", "status", "created_at", "resolved_at",
-                "target_profile", "preview"}
+                "target_profile", "reporter", "preview"}
 DETAIL_KEYS = SUMMARY_KEYS | {"snapshot", "content_status", "open_reporters", "other_reports"}
 LIST_KEYS = SUMMARY_KEYS | {"open_reporters"}
 REASON = {"reason": "신고 내용 확인"}
@@ -89,6 +90,8 @@ def test_list_asks_for_open_reports_oldest_first_with_the_reported_person(client
     assert "target_type" not in params
     # reports 는 profiles 를 두 번 가리킨다(reporter_id · target_profile_id) — 어느 쪽인지 짚어야 임베드가 된다.
     assert "target_profile:profiles!target_profile_id(id,nickname,status,auto_hidden_at,universities(name))" in params["select"]
+    # 신고한 사람도 대상과 똑같은 칸만(메일 · 전화 · 실명 없음).
+    assert "reporter:profiles!reporter_id(id,nickname,status,auto_hidden_at,universities(name))" in params["select"]
     # 목록에는 사본을 통째로 싣지 않는다(사진 경로 · 채팅 본문 포함) — 고른 건만 상세로 받고, 투표 질문 한 칸만 별칭으로 고른다.
     assert "preview_question:target_snapshot->>question" in params["select"]
     assert "preview_body:target_snapshot->>body" in params["select"]
@@ -145,6 +148,31 @@ def test_list_is_one_read_with_a_summary_per_row(client, world):
     assert (items[1]["id"], items[1]["target_type"], items[1]["target_id"]) == (R2, "message", MESSAGE)
     # 서명 · 같은 대상 조회는 없다. 읽기는 목록 하나 + 신고자 세기 하나(아래 시험이 모양을 본다) — 줄마다 따로 부르지 않는다.
     assert _data_requests(world) == [("GET", "/rest/v1/reports")] * 2
+
+
+def test_each_list_row_carries_its_own_reporter_like_the_target(client, world):
+    world.reports[R1] = report(R1)
+    world.reports[R2] = report(R2, reporter=reporter_profile(id=STRANGER, nickname="이슬비", status="suspended",
+                                                             auto_hidden_at="2026-10-17T00:00:00+00:00"))
+
+    items = client.get("/admin/reports", headers=ADMIN_HEADERS).json()["items"]
+
+    assert [i["reporter"] for i in items] == [
+        {"id": REPORTER_ID, "nickname": "소나기", "university": "시험대학교", "status": "active", "auto_hidden_at": None},
+        {"id": STRANGER, "nickname": "이슬비", "university": "시험대학교", "status": "suspended",
+         "auto_hidden_at": "2026-10-17T00:00:00+00:00"},
+    ]
+
+
+@pytest.mark.parametrize("gone", [reporter_profile(status="withdrawn"), None], ids=["탈퇴", "지워짐"])
+def test_a_withdrawn_or_deleted_reporter_is_null_in_the_list_and_the_detail(client, world, gone):
+    world.reports[R1] = report(R1, reporter=gone)
+
+    items = client.get("/admin/reports", headers=ADMIN_HEADERS).json()["items"]
+    body = client.get(f"/admin/reports/{R1}", headers=ADMIN_HEADERS).json()
+
+    assert items[0]["reporter"] is None and body["reporter"] is None
+    assert "소나기" not in json.dumps(items, ensure_ascii=False) + json.dumps(body, ensure_ascii=False)
 
 
 def test_list_rows_carry_the_open_reporter_count_of_their_target(client, world):
@@ -318,20 +346,29 @@ def test_detail_counts_open_reporters_and_lists_the_same_persons_other_reports(c
     world.reports[R1] = report(R1)
     other = {"id": OTHER, "target_type": "message", "reason": "spam", "status": "dismissed",
              "created_at": "2026-10-10T00:00:00+00:00"}
-    world.other_reports[TARGET] = [other]
+    gone = {**other, "id": R2, "reporter": reporter_profile(nickname="이슬비", status="withdrawn")}
+    world.other_reports[TARGET] = [{**other, "reporter": reporter_profile()}, gone, {**other, "id": POLL, "reporter": None}]
     # 같은 사람이 두 번(프로필 · 메시지) 신고했고, 탈퇴한 신고자(null)는 누구인지 몰라 세지 않는다.
     world.open_reporters[TARGET] = [REPORTER, REPORTER, STRANGER, None]
 
     body = client.get(f"/admin/reports/{R1}", headers=ADMIN_HEADERS).json()
 
     assert body["open_reporters"] == 2
-    assert body["other_reports"] == [other]
+    # 다른 신고도 줄마다 그 줄의 신고자(대상과 같은 모양), 탈퇴 · 지워진 신고자는 null
+    assert body["other_reports"] == [
+        {**other, "reporter": {"id": REPORTER_ID, "nickname": "소나기", "university": "시험대학교", "status": "active",
+                               "auto_hidden_at": None}},
+        {**other, "id": R2, "reporter": None},
+        {**other, "id": POLL, "reporter": None},
+    ]
+    assert body["reporter"]["id"] == REPORTER_ID
     (others,) = [r for r in world.calls("GET", "/rest/v1/reports") if "id" in r.url.params and "target_profile_id" in r.url.params]
     params = others.url.params
     assert params["target_profile_id"] == f"eq.{TARGET}"
     assert params["id"] == f"neq.{R1}"  # 자기 자신은 빼고
     assert (params["order"], params["limit"]) == ("created_at.desc", "20")
-    assert params["select"] == "id,target_type,reason,status,created_at"  # 신고자 id 는 싣지 않는다
+    assert params["select"] == ("id,target_type,reason,status,created_at,"
+                                "reporter:profiles!reporter_id(id,nickname,status,auto_hidden_at,universities(name))")
     (count,) = [r for r in world.calls("GET", "/rest/v1/reports") if r.url.params.get("select") == "reporter_id"]
     # 자동 가림이 세는 기준(safety count_open_reporters)과 같다 — 열린 신고만.
     assert (count.url.params["target_profile_id"], count.url.params["status"]) == (f"eq.{TARGET}", "eq.open")
