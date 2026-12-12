@@ -200,6 +200,8 @@ enum AppIcon3d {
   siren('ui-3d-siren'),
   /// 반짝임 `ulHL7`
   sparkles('ui-3d-sparkles'),
+  /// 반짝임 · 코랄(우리 통할까? 결과 카드) `dipJg`
+  sparklesCoral('ui-3d-sparkles-coral'),
   /// 태그 `aSyRM`
   tags('ui-3d-tags'),
   /// 약관 `vUQsU`
@@ -212,6 +214,8 @@ enum AppIcon3d {
   users('ui-3d-users'),
   /// 투표 `x5QLa`
   vote('ui-3d-vote'),
+  /// 투표 · 코랄(우리 통할까? 카드) `uAtCD` · `iS0oy`
+  voteCoral('ui-3d-vote-coral'),
   /// 대화 `Lua1H`
   chat('feature-icon-chat-3d-tight'),
   /// 홈 통계 · 가입(라이브러리 밖)
