@@ -14,6 +14,8 @@ enum AdminSection {
   notices('/notices', '공지사항', LucideIcons.megaphone),
   matching('/matching', '매칭', LucideIcons.heartHandshake),
   users('/users', '사용자', LucideIcons.users),
+  // pen 28-E SideNav v3(Hy0Si) — 사용자 바로 아래, Lucide log-out. 주소에 'withdraw' 를 쓰지 않는다(서버 관리자 경로 규칙과 같게).
+  leaveReasons('/leave-reasons', '탈퇴 사유', LucideIcons.logOut),
   billing('/billing', '결제', LucideIcons.creditCard),
   unknownDomains('/unknown-domains', '미등록 학교 메일', LucideIcons.mail),
   // pen SideNav v2(BQyo6) — 작업 기록 바로 위, Lucide activity(11-17)

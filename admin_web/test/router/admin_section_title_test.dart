@@ -1,5 +1,6 @@
 import 'package:campus_mate_admin/shell/admin_section.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// TopBar · 탭 제목(pen A4 · A5 · A8 · A9): 신고 상세 · 사용자 · 사용자 상세 · 결제 조회 · 매칭 현황
 void main() {
@@ -20,6 +21,13 @@ void main() {
     expect(AdminSection.actions.titleOf('/actions'), '작업 기록');
     expect(AdminSection.serverStatus.titleOf('/server-status'), '서버 상태');
     expect(AdminSection.ownerOf('/server-status'), AdminSection.serverStatus);
+  });
+
+  test('탈퇴 사유: 메뉴 · TopBar 모두 "탈퇴 사유"(pen 28-E coaF9), 아이콘 log-out', () {
+    expect(AdminSection.leaveReasons.label, '탈퇴 사유');
+    expect(AdminSection.leaveReasons.titleOf('/leave-reasons'), '탈퇴 사유');
+    expect(AdminSection.ownerOf('/leave-reasons'), AdminSection.leaveReasons);
+    expect(AdminSection.leaveReasons.icon, LucideIcons.logOut);
   });
 
   test('졸업생 메뉴는 TopBar 에 "졸업생 검수"(pen A10), 메뉴 글자는 "졸업생"', () {
