@@ -20,11 +20,12 @@ import 'package:campus_mate/me/viewmodel/avatar_regen_pick_view_model.dart' show
 import 'package:campus_mate/me/viewmodel/my_profile_provider.dart';
 import 'package:campus_mate/profile/avatar/viewmodel/avatar_generation_ui_state.dart';
 import 'package:campus_mate/profile/avatar/viewmodel/avatar_generation_view_model.dart';
+import 'package:campus_mate/referral/view/invite_friends_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// 화면 15 내 프로필(pen `nkFJV`). 히어로(`l8p6X`) → 입구 두 줄(15-4 · 15-5) → 지인 리뷰 칸(20c · 20e). 실사진 · 기본 정보 · 선호 조건 ·
+/// 화면 15 내 프로필(pen `nkFJV`). 히어로(`l8p6X`) → 친구 초대(16i) → 입구 두 줄(15-4 · 15-5) → 지인 리뷰 칸(20c · 20e). 실사진 · 기본 정보 · 선호 조건 ·
 /// 자기소개는 15-5 프로필 편집(`profile_manage_screen.dart`)으로 옮겼다(계획서 2026-09-28-me-profile.md N1).
 /// 앱바 톱니가 설정(16)으로 가는 유일한 문이다(DESIGN §9 화면 15).
 ///
@@ -168,15 +169,16 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> with MeToastH
       AppToast(leading: const Icon(AppIcons.alertTriangle, size: 16, color: AppColors.onInk), label: message);
 }
 
-/// 본문 — 히어로 자리 `nrcYh`(위 8 · 좌우 16) → 히어로 → 44 → 입구 두 줄(`sx7MA`, 사이 12) → 32 → 지인 리뷰 칸(`Cux1p`) → 아래 40.
+/// 본문 — 히어로 자리 `nrcYh`(위 8 · 좌우 16) → 히어로 → 44 → 친구 초대(`Gs6uV`) → 32 → 입구 두 줄(`sx7MA`, 사이 12) → 32 →
+/// 지인 리뷰 칸(`Cux1p`) → 아래 40. 친구 초대 줄은 판 t5dirr 화면 `BU4tF`(본문 `f1q8p` gap 32)에서 더했다.
 class _ProfileContent extends StatelessWidget {
   const _ProfileContent({required this.profile, required this.onRegenerate});
 
   final MyProfile profile;
   final VoidCallback? onRegenerate;
 
-  /// 히어로 ↔ 입구 줄 = 히어로 자리 아래 20 + 본문 `rcsgx` 위 24.
-  static const double _heroToEntries = 20 + AppSpacing.lg;
+  /// 히어로 ↔ 첫 줄(친구 초대) = 히어로 자리 아래 20 + 본문 `rcsgx` 위 24.
+  static const double _heroToFirstRow = 20 + AppSpacing.lg;
 
   /// 본문 `rcsgx` 아래 40(간격 토큰 xl 32 · xxl 48 사이).
   static const double _bottomPadding = 40;
@@ -193,7 +195,16 @@ class _ProfileContent extends StatelessWidget {
       ),
       children: [
         ProfileHero(profile: profile, onRegenerate: onRegenerate),
-        const SizedBox(height: _heroToEntries),
+        const SizedBox(height: _heroToFirstRow),
+        // 사용자 결정 12-12 — 설정 "친구 초대" 줄과 같은 16i 시트를 여는 두 번째 입구.
+        ProfileEntryRow(
+          icon: AppIcon3d.users,
+          iconSize: 32, // pen `Gs6uV` 원 `zdZqS` 안 ui-3d-users 32(`I5Dw4` 와 같다)
+          title: context.l10n.matchingSettingsInviteFriends,
+          note: context.l10n.matchingSettingsInviteFriendsNote,
+          onTap: () => showInviteFriendsSheet(context),
+        ),
+        const SizedBox(height: AppSpacing.xl), // 본문 `f1q8p` gap 32
         ProfileEntryRow(
           icon: AppIcon3d.mascotPeek,
           iconSize: 32, // pen `I5Dw4` 32 · 원 안 6,6
