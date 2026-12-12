@@ -1,20 +1,18 @@
 import logging
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.cards.push import FcmSender
 from app.cards.repository import CardRepository
 from app.cards.router import get_sender
-from app.community import comment_push
 from app.community.comment_push import notify_post_author
 from app.community.notice_image import notice_image_url
 from app.community.repository import (
-    COMMENT_PAGE_SIZE, NOTICE_PAGE_SIZE, POLL_PAGE_SIZE, Category, CommunityRepository, FeedTab, PollTab)
+    COMMENT_PAGE_SIZE, NOTICE_PAGE_SIZE, POLL_PAGE_SIZE, Category, CommunityRepository, FeedTab)
 from app.core import errors
 from app.core.cursor import check_cursor
 from app.core.deps import Caller, get_now, get_verified_caller
@@ -38,7 +36,7 @@ _ITEM_POLL_KEYS = ("option_a_label", "option_b_label", "a_count", "b_count", "my
 
 
 def _pick(row: dict, keys: tuple[str, ...]) -> dict:
-    """DB 줄에서 내보낼 칸만 고른다 — 옛 투표 카드 · 새 글 줄 · 댓글이 같이 쓴다. 고르지 않은 칸(author_id 등)은 나가지 않는다."""
+    """DB 줄에서 내보낼 칸만 고른다 — 투표 응답 카드 · 글 줄 · 댓글이 같이 쓴다. 고르지 않은 칸(author_id 등)은 나가지 않는다."""
     return {key: row[key] for key in keys}
 
 
@@ -76,24 +74,6 @@ def _repo(caller: Caller) -> CommunityRepository:
     return CommunityRepository(caller.settings.postgrest_url, caller.settings.supabase_service_role_key, caller.client)
 
 
-@dataclass(frozen=True)
-class _Wording:
-    not_found: str
-    push_title: str
-
-
-# 옛 길(/community/polls…, 1.0.6)은 그때 문구 그대로, 새 길(/community/items…)은 투표 · 게시물을 함께 부르는 문구(사용자 확정 11-24).
-# compat(1.0.6): 옛 길 문구 · 푸시 제목 — MIN_APP_VERSION 1.0.7 뒤 삭제
-_OLD_WORDING = _Wording(errors.POLL_NOT_FOUND, comment_push.TITLE)
-_NEW_WORDING = _Wording(errors.COMMUNITY_ITEM_NOT_FOUND, comment_push.ITEM_TITLE)
-
-
-def _wording(request: Request) -> _Wording:
-    """한 처리 함수에 옛 길 · 새 길을 같이 붙였을 때 어느 길로 왔는지 경로 틀(route.path)로 가른다."""
-    # compat(1.0.6): 옛 길(/community/polls…) 분기 — MIN_APP_VERSION 1.0.7 뒤 삭제(_NEW_WORDING 만 남긴다)
-    return _OLD_WORDING if request.scope["route"].path.startswith("/community/polls") else _NEW_WORDING
-
-
 def _check_feed_cursor(before: datetime | None, before_id: UUID | None, tab: str) -> None:
     check_cursor(before, before_id)
     if tab == "popular" and before is not None:
@@ -101,23 +81,12 @@ def _check_feed_cursor(before: datetime | None, before_id: UUID | None, tab: str
         raise HTTPException(status_code=422, detail=errors.INVALID_INPUT)
 
 
-# compat(1.0.6): 옛 피드(투표만, 옛 모양) — MIN_APP_VERSION 1.0.7 뒤 삭제(새 앱은 /community/feed)
-@router.get("/community/polls")
-async def list_polls(before: datetime | None = None, before_id: UUID | None = None, tab: PollTab = "all",
-                     caller: Caller = Depends(get_verified_caller)) -> dict:
-    """15d 피드(1.0.6). 투표만 — poll_feed 가 게시물을 거른다. 최신 글부터 20개, 전체 학교(사용자 결정 1). 더 내리면 화면 맨 아래 글의
-    `created_at` · `id` 를 그대로 보낸다 — 채팅 메시지와 같은 커서다.
-    `tab` 은 전체 · 인기 · 내 질문 · 내 투표. 인기는 참여 수 순 한 쪽뿐이라 커서가 없고 "더 없음" 으로 답한다."""
-    _check_feed_cursor(before, before_id, tab)
-    rows = await _repo(caller).fetch_polls(caller.profile_id, before=before, before_id=before_id, tab=tab)
-    has_more = tab != "popular" and len(rows) == POLL_PAGE_SIZE
-    return {"polls": [_card(row) for row in rows], "has_more": has_more}
-
-
 @router.get("/community/feed")
 async def list_items(before: datetime | None = None, before_id: UUID | None = None, tab: FeedTab = "all",
                      caller: Caller = Depends(get_verified_caller)) -> dict:
-    """투표 + 게시물 피드(할 일 19). 커서 · 인기 규칙은 옛 피드와 같고, 탭에 카테고리 셋(free · career · love)이 더 있다."""
+    """투표 + 게시물 피드(할 일 19). 최신 글부터 20개, 전체 학교. 더 내리면 화면 맨 아래 글의 `created_at` · `id` 를
+    그대로 보낸다. 탭은 전체 · 인기 · 내 질문 · 내 투표 + 카테고리 셋(free · career · love). 인기는 참여 수 순 한 쪽뿐이라
+    커서가 없고 "더 없음" 으로 답한다."""
     _check_feed_cursor(before, before_id, tab)
     rows = await _repo(caller).fetch_items(caller.profile_id, before=before, before_id=before_id, tab=tab)
     has_more = tab != "popular" and len(rows) == POLL_PAGE_SIZE
@@ -151,25 +120,14 @@ async def get_item(item_id: UUID, caller: Caller = Depends(get_verified_caller))
     return {"item": _notice_item(notices[0], caller.settings.supabase_url)}
 
 
-# compat(1.0.6): 옛 상세(투표만, 옛 모양) — MIN_APP_VERSION 1.0.7 뒤 삭제(새 앱은 /community/items/{id})
-@router.get("/community/polls/{poll_id}")
-async def get_poll(poll_id: UUID, caller: Caller = Depends(get_verified_caller)) -> dict:
-    """17c 상세. 가려진 글 · 떠난 사람의 글은 피드처럼 없다."""
-    rows = await _repo(caller).fetch_polls(caller.profile_id, poll_id=poll_id, limit=1)
-    if not rows:
-        raise HTTPException(status_code=404, detail=errors.POLL_NOT_FOUND)
-    return {"poll": _card(rows[0])}
-
-
 # 앱 pollQuestionMaxLength · pollOptionMaxLength, DB polls_* check 와 같은 값이다.
-# 질문은 1.0.7 에서 80 → 400(사용자 「게시물 500 유지, 투표 400」). 1.0.6 은 앱이 80 에서 막아 보내지 않을 뿐 같은 길이다.
+# 질문은 1.0.7 에서 80 → 400(사용자 「게시물 500 유지, 투표 400」).
 QUESTION_MAX_LENGTH = 400
 OPTION_MAX_LENGTH = 6
 
 
 class PollRequest(BaseModel):
     # 운영자 글 칸(kind · title · image …)을 넣어 보내면 422 — 공지는 관리자 길만 만든다(보안 기준 21-2).
-    # 1.0.6 은 question · option_a_label · option_b_label 셋만 보내 막히지 않는다(tests/community/test_community_notices.py).
     model_config = ConfigDict(extra="forbid")
     # 질문은 여러 줄 칸이다 — 지금 앱(17b)의 질문 상자가 줄바꿈을 받는다. 게시물 본문 · 댓글과 같은 본문 검사를 길이만 달리해 쓴다.
     # 선택지는 앱이 줄바꿈을 막는 한 줄 칸이다(core/text.py).
@@ -239,14 +197,11 @@ async def vote(poll_id: UUID, body: VoteRequest, caller: Caller = Depends(get_ve
     return {"poll": _card(rows[0]), "rewarded": rewarded}
 
 
-# compat(1.0.6): 옛 길 DELETE /community/polls/{id} 데코레이터 — MIN_APP_VERSION 1.0.7 뒤 삭제
-@router.delete("/community/polls/{poll_id}", status_code=204)
 @router.delete("/community/items/{poll_id}", status_code=204)
-async def delete_poll(poll_id: UUID, caller: Caller = Depends(get_verified_caller),
-                      wording: _Wording = Depends(_wording)) -> Response:
+async def delete_poll(poll_id: UUID, caller: Caller = Depends(get_verified_caller)) -> Response:
     if not await _repo(caller).delete_poll(poll_id, caller.profile_id):
         # 남의 글이어도 "없음" 과 똑같이 답한다 — 403 으로 가르면 그 id 가 남의 글이라는 게 샌다.
-        raise HTTPException(status_code=404, detail=wording.not_found)
+        raise HTTPException(status_code=404, detail=errors.COMMUNITY_ITEM_NOT_FOUND)
     return Response(status_code=204)
 
 
@@ -259,36 +214,30 @@ class CommentRequest(BaseModel):
     body: body_text(COMMENT_MAX_LENGTH)
 
 
-# compat(1.0.6): 옛 길 GET /community/polls/{id}/comments 데코레이터 — MIN_APP_VERSION 1.0.7 뒤 삭제
-@router.get("/community/polls/{poll_id}/comments")
 @router.get("/community/items/{poll_id}/comments")
 async def list_comments(poll_id: UUID, after: datetime | None = None, after_id: UUID | None = None,
-                        caller: Caller = Depends(get_verified_caller), wording: _Wording = Depends(_wording)) -> dict:
+                        caller: Caller = Depends(get_verified_caller)) -> dict:
     """17c 상세의 댓글. 오래된 순 10개. 더 보려면 마지막 댓글의 `created_at` · `id` 를 `after` · `after_id` 로 그대로 보낸다.
     가려진 글 · 떠난 사람의 글은 404 다."""
     check_cursor(after, after_id)
     # 한 줄 더 받아 다음 쪽이 있는지 정확히 안다 — 딱 10개로 끝나는 글에서 빈 쪽을 한 번 더 부르지 않는다.
     rows = await _repo(caller).fetch_comments(caller.profile_id, poll_id, after=after, after_id=after_id,
-                                              limit=COMMENT_PAGE_SIZE + 1, not_found=wording.not_found)
+                                              limit=COMMENT_PAGE_SIZE + 1, not_found=errors.COMMUNITY_ITEM_NOT_FOUND)
     return {"items": [_comment(row) for row in rows[:COMMENT_PAGE_SIZE]], "has_more": len(rows) > COMMENT_PAGE_SIZE}
 
 
-# compat(1.0.6): 옛 길 POST /community/polls/{id}/comments 데코레이터 — MIN_APP_VERSION 1.0.7 뒤 삭제
-@router.post("/community/polls/{poll_id}/comments", status_code=201)
 @router.post("/community/items/{poll_id}/comments", status_code=201)
 async def add_comment(poll_id: UUID, body: CommentRequest, caller: Caller = Depends(get_verified_caller),
-                      sender: FcmSender = Depends(get_sender), now: datetime = Depends(get_now),
-                      wording: _Wording = Depends(_wording)) -> dict:
+                      sender: FcmSender = Depends(get_sender), now: datetime = Depends(get_now)) -> dict:
     """댓글 쓰기. 한국 시간 하루 50개 — 넘으면 429. 처음 쓰는 사람은 이 글 안의 익명 번호를 받는다.
     글쓴이에게 푸시가 가지만(본인 댓글 · 10분 안 같은 글 · 스위치 꺼짐은 제외) 푸시가 실패해도 댓글은 201 이다.
-    푸시 제목은 길로 가른다 — 새 길은 투표 · 게시물 모두 "내 글", 옛 길은 "내 질문"."""
+    푸시 제목은 투표 · 게시물 모두 "내 글"."""
     repo = _repo(caller)
-    row = await repo.add_comment(caller.profile_id, poll_id, body.body, not_found=wording.not_found)
+    row = await repo.add_comment(caller.profile_id, poll_id, body.body, not_found=errors.COMMUNITY_ITEM_NOT_FOUND)
     try:
         cards = CardRepository(caller.settings.postgrest_url, caller.settings.supabase_service_role_key, caller.client)
         await notify_post_author(repo, cards, sender, poll_id=poll_id, poll_author_id=row["poll_author_id"],
-                                 question=row["poll_question"], commenter_id=caller.profile_id, now=now,
-                                 title=wording.push_title)
+                                 question=row["poll_question"], commenter_id=caller.profile_id, now=now)
     except Exception:
         # 댓글은 이미 저장됐다 — 알림 한 건 때문에 201 을 놓치면 앱이 다시 보내 같은 댓글이 두 줄이 된다.
         logger.exception("댓글 푸시 실패 poll=%s comment=%s", poll_id, row["id"])
