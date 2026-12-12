@@ -27,7 +27,7 @@ class StatTile extends StatelessWidget {
   final String value;
   final String label;
 
-  /// pen 그림 채움 transform 의 배율(가운데 기준) — 그림 파일 둘레 여백이 달라 그림마다 다르다(보냄 1.25 · 가입 1.16 · 대화 1).
+  /// pen 그림 채움 transform 의 배율(가운데 기준) — 그림 파일 둘레 여백이 달라 그림마다 다르다(가입 1.16 · 하트 1 · 별 1).
   final double zoom;
 
   @override

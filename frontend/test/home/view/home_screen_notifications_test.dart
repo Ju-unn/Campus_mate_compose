@@ -12,6 +12,7 @@ import 'package:campus_mate/me/model/repository/me_repository_provider.dart';
 import 'package:campus_mate/notifications/model/data/app_notification.dart';
 import 'package:campus_mate/notifications/model/repository/notifications_repository_provider.dart';
 import 'package:campus_mate/notifications/view/notifications_screen.dart';
+import 'package:campus_mate/fortune/model/repository/fortune_repository_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,16 +23,15 @@ import '../../matching/model/repository/fake_card_repository.dart';
 import '../../me/model/repository/fake_me_repository.dart';
 import '../../notifications/model/repository/fake_notifications_repository.dart';
 import '../model/repository/fake_home_repository.dart';
+import '../../fortune/model/repository/fake_fortune_repository.dart';
 
 /// 홈 앱바 종(pen `qxUeD` = `IconButton · Notify` `stzJJ`, 배지 `WegDg`)의 안 읽은 수 배지와 알림함 연결.
 /// 배지는 2026-09-26 에 알림함이 없어 숨겼다가(count: 0 고정) 알림함이 생겨 다시 켠다.
 void main() {
   const summary = HomeSummary(
-    deliveredCards: 10,
     signups: 20,
-    conversationsStarted: 30,
+    matches: 30,
     reviewRating: 4.6,
-    reviewCount: 57,
     campuses: ['가람대'],
     profileCompletionPercent: 40,
   );
@@ -60,6 +60,7 @@ void main() {
     );
     final container = ProviderContainer(overrides: [
       homeRepositoryProvider.overrideWithValue(FakeHomeRepository(const Success(summary))),
+      fortuneRepositoryProvider.overrideWithValue(FakeFortuneRepository()),
       meRepositoryProvider.overrideWithValue(FakeMeRepository(const FailureResult(NetworkFailure()))),
       cardRepositoryProvider.overrideWithValue(FakeCardRepository()),
       chatRepositoryProvider.overrideWithValue(FakeChatRepository()),

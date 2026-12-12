@@ -6,7 +6,6 @@ import 'package:campus_mate/common/widgets/app_bottom_nav.dart';
 import 'package:campus_mate/common/widgets/app_toast.dart';
 import 'package:campus_mate/common/widgets/entrance.dart';
 import 'package:campus_mate/common/widgets/glass_bottom_nav.dart';
-import 'package:campus_mate/common/widgets/icon_3d.dart';
 import 'package:campus_mate/common/widgets/pressable.dart';
 import 'package:campus_mate/common/widgets/retry_notice.dart';
 import 'package:campus_mate/consent/model/repository/open_url.dart';
@@ -22,6 +21,8 @@ import 'package:campus_mate/core/theme/app_motion.dart';
 import 'package:campus_mate/core/theme/app_radius.dart';
 import 'package:campus_mate/core/theme/app_spacing.dart';
 import 'package:campus_mate/core/theme/app_typography.dart';
+import 'package:campus_mate/fortune/view/fortune_home_card.dart';
+import 'package:campus_mate/fortune/viewmodel/fortune_view_model.dart';
 import 'package:campus_mate/home/model/data/home_people.dart';
 import 'package:campus_mate/home/model/data/home_summary.dart';
 import 'package:campus_mate/home/model/data/instagram_link.dart';
@@ -49,15 +50,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// 리뷰 띠(pen `L7wKi`) — 시험이 크기 · 자리를 재는 표식.
-const Key homeReviewStripKey = ValueKey('home-review-strip');
-
 /// 프로필 완성도 카드(칩 판) · 그 게이지 — 시험이 크기 · 자리를 재는 표식.
 const Key homeProfileNudgeKey = ValueKey('home-profile-nudge');
 const Key homeProfileGaugeKey = ValueKey('home-profile-gauge');
 
 /// 09b 메인(pen `bpA8x` → `M5hpo7` 10-15 → 홈 v3 `kkKiZ` 11-12 → 시안 A `TdmIQ` 11-16). hero-today → 24 → mosaic-rail → 24 →
-/// 배너 슬라이드(있을 때만) → 24 → 링크 칸(인스타그램 · 문의하기) → 24 → 리뷰 띠(스토어가 있는 기기만) → 24 → campus-strip → 24 →
+/// 배너 슬라이드(있을 때만) → 24 → 칸 묶음(숫자 줄 · 링크 칸) → 24 → 포춘쿠키(오늘을 읽었을 때만) → 24 → campus-strip → 24 →
 /// 완성도 카드(칩 판). 요약을 받는 중이면 hero-today 만, 못 받으면 그 아래 공용 실패 안내(다시 시도 · 앱 복귀 때 다시 읽기)만 남긴다 —
 /// 카드로 가는 길은 요약과 상관없다.
 class HomeScreen extends ConsumerStatefulWidget {
@@ -99,11 +97,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with MeToastHost<HomeSc
     super.initState();
     // 종 배지의 안 읽은 수 — 홈에 들어올 때 읽는다(앱이 돌아올 때는 resume_refresh, 알림함에서 돌아올 때는 아래 [_openNotifications]).
     unawaited(ref.read(unreadCountProvider.notifier).refresh());
-    _lifecycle = AppLifecycleListener(onResume: _rereadIfMissing);
+    _lifecycle = AppLifecycleListener(onResume: _onResume);
+    // 포춘쿠키는 이 화면이 처음 만들면 그때 읽는다 — 이미 있으면(홈에 다시 들어옴) 여기서 다시 읽는다.
+    final fortuneKnown = ref.exists(fortuneViewModelProvider);
     // 못 받은 채 다른 탭에 갔다 돌아오면 옛 실패 안내가 남지 않게 한 번 다시 읽는다. 처음 받는 중이면 그대로 기다린다.
     // 그리는 도중에 provider 를 바꾸지 않게 다음 차례로 미룬다.
     Future.microtask(() {
-      if (mounted) _rereadIfMissing();
+      if (!mounted) return;
+      _rereadIfMissing();
+      if (fortuneKnown) _reloadFortune();
     });
   }
 
@@ -112,6 +114,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with MeToastHost<HomeSc
     _lifecycle.dispose();
     super.dispose();
   }
+
+  void _onResume() {
+    _rereadIfMissing();
+    if (ref.exists(fortuneViewModelProvider)) _reloadFortune();
+  }
+
+  /// 포춘쿠키는 한국 0시에 바뀐다 — 홈에 다시 들어오거나 앱이 돌아오면 어제 쪽지가 남지 않게 다시 읽는다.
+  void _reloadFortune() => unawaited(ref.read(fortuneViewModelProvider.notifier).load());
 
   /// 요약이 비어 있을 때(못 받음)만 다시 읽는다 — 받아 둔 요약은 그대로 두어 돈 드는 호출을 늘리지 않는다. 읽는 중이면 겹쳐 부르지 않는다.
   void _rereadIfMissing() {
@@ -157,7 +167,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with MeToastHost<HomeSc
     if (mounted) ref.invalidate(homeSummaryProvider);
   }
 
-  /// 기기 앱 · 브라우저로 연다(링크 칸 인스타그램 · 리뷰 띠 스토어). 열지 못하면 조용히 끝내지 않고 실패 안내를 띄운다.
+  /// 기기 앱 · 브라우저로 연다(링크 칸 인스타그램 · 숫자 줄 리뷰 칸 스토어). 열지 못하면 조용히 끝내지 않고 실패 안내를 띄운다.
   Future<void> _openExternal(Uri uri) async {
     if (_opening) return; // 여는 호출이 끝나기 전에 다시 눌러도 두 번 열지 않는다
     _opening = true;
@@ -271,8 +281,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with MeToastHost<HomeSc
     );
   }
 
-  /// 요약 블록(레일 · 배너 슬라이드 · 링크 칸 · 리뷰 띠 · 참여 대학 · 완성도 카드, 시안 A 11-16). 블록 사이는 모두 24. 숨는 블록(배너 0장,
-  /// 스토어 없는 기기의 리뷰 띠, 완성도 100)은 위 여백째 빠진다. 숫자 3칸은 11-12 에 뺐다가 1.0.9(pen 28-A)에 링크 칸 위로 되살렸다 — 셋 다 0 이면 숨는다(HomeGrid).
+  /// 요약 블록(레일 · 배너 슬라이드 · 칸 묶음 · 포춘쿠키 · 참여 대학 · 완성도 카드, 시안 A 11-16). 블록 사이는 모두 24. 숨는 블록(배너 0장,
+  /// 포춘쿠키 못 읽음, 완성도 100)은 위 여백째 빠진다. 숫자 3칸은 11-12 에 뺐다가 1.0.9(pen 28-A)에 링크 칸 위로 되살렸다 — 셋 다 없으면 숨는다(HomeGrid).
+  /// 리뷰 띠(pen `L7wKi`)는 12-12 에 숫자 줄 리뷰 칸(pen `hUfzV`)으로 옮겨 뺐다(pen 30번 판 yjnLh).
   /// [animate] 면 블록마다 투명 · 아래 8 에서 40ms 간격으로 올라온다(DESIGN §7 standard, 처음 받을 때만).
   List<Widget> _summarySections(
     HomeSummary summary, {
@@ -280,7 +291,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with MeToastHost<HomeSc
     required bool animate,
     required String? mySchool,
   }) {
-    // 리뷰 띠가 여는 기기 스토어(아이폰은 리뷰 쓰기 창). 스토어가 없는 웹 · 데스크톱은 null — 띠를 그리지 않는다.
+    // 리뷰 칸이 여는 기기 스토어(아이폰은 리뷰 쓰기 창). 스토어가 없는 웹 · 데스크톱은 null — 리뷰 칸을 그리지 않는다.
     final storeUrl = ref.watch(storeListingProvider).reviewUrl();
     final blocks = <Widget>[
       Column(
@@ -295,20 +306,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with MeToastHost<HomeSc
       if (summary.banners.isNotEmpty) HomeBannerCarousel(banners: summary.banners),
       // 이벤트 칸이 빠져 9b-1 이벤트 화면(`/events`)으로 가는 길은 없다 — 화면 · 경로는 그대로 둔다(사용자 결정 11-12 「두기」).
       // 문의하기 칸은 에브리타임 칸 자리다(사용자 「메인에 … "에브리타임" -> 삭제」 · 시안 「A로 하고」 11-16) — 앱 안 문의 화면.
+      // 리뷰 칸(12-12 사용자 「리뷰 칸 누르면 리뷰 쓰기로 가게 해줘」)은 옛 리뷰 띠 "리뷰 남기기" 와 같은 곳을 연다. 보상은 없다.
       HomeGrid(
-        deliveredCards: summary.deliveredCards,
         signups: summary.signups,
-        conversationsStarted: summary.conversationsStarted,
+        matches: summary.matches,
+        reviewRating: summary.reviewRating,
         onInstagram: () => _openExternal(instagramLink),
         onInquiry: () => unawaited(context.push(AppRoutes.inquiry)),
+        onReviewTap: storeUrl == null ? null : () => _openExternal(Uri.parse(storeUrl)),
       ),
-      // 사용자 「링크 있으니깐 리뷰 살리기 가능하지 않나?」(11-15) — 평가 0명이어도 숨기지 않는다. 숫자는 서버 값 그대로, 보상은 없다.
-      if (storeUrl != null)
-        _ReviewStrip(
-          rating: summary.reviewRating,
-          count: summary.reviewCount,
-          onReview: () => _openExternal(Uri.parse(storeUrl)),
-        ),
+      // 포춘쿠키(12-12 설계서 §6.1): 칸 묶음 다음 · 참여 대학 앞. 오늘을 못 읽었으면(읽는 중 포함) 앞 여백째 빠진다.
+      if (ref.watch(fortuneViewModelProvider).today != null) const FortuneHomeCard(),
       _CampusStrip(campuses: summary.campuses, mySchool: mySchool),
       // 다 채웠으면 권할 것이 없어 카드를 숨긴다(사용자 결정 2026-09-26). 10-15 에 잠깐 뺐다가 사용자 요청으로 되살렸다(pen `xEpOD`).
       if (summary.profileCompletionPercent < 100)
@@ -607,87 +615,6 @@ class _RailHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(examples ? context.l10n.homeRailTitleExamples : context.l10n.homeRailTitle, style: _sectionTitleStyle);
   }
-}
-
-/// review-strip(pen 마스터 `L7wKi`, 시안 A `TdmIQ` — 링크 칸 아래). 높이 64 · `reviewStripSurface` · 모서리 14 · 좌우 14.
-/// 평가가 있으면 별점 18/700(pen `O2fN3`, subtitle) + 3D 별 15 다섯 + "(N명 평가)" 12/500 muted(평가 수를 모르면 — 안드로이드 — 이 글자만 뺀다),
-/// 없으면(0명 · 못 읽음) 그 자리에 "CampusMate 가 마음에 드셨나요?"
-/// 14/600 ink 한 줄(pen `QCtib`). 오른쪽 "리뷰 남기기" 16/700 primaryText(누름 높이 48)는 기기 스토어 상세를 연다.
-class _ReviewStrip extends StatelessWidget {
-  const _ReviewStrip({required this.rating, required this.count, required this.onReview});
-
-  final double rating;
-
-  /// null = 스토어가 평가 수를 주지 않는다(안드로이드 플레이 보고서) — 별점만 보인다.
-  final int? count;
-  final VoidCallback onReview;
-
-  @override
-  Widget build(BuildContext context) {
-    final rated = rating > 0 && count != 0;
-    return Container(
-      key: homeReviewStripKey,
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: AppColors.reviewStripSurface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          // 글자가 커지면 왼쪽을 줄인다 — 버튼 글자는 그대로 둔다.
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: rated ? _rating(context) : _prompt(context),
-            ),
-          ),
-          // 누름 칸은 pen 버튼 칸(높이 48) 그대로다. 평가 0명이면 글 211 + 버튼 77 이 328 에 들어가게 가로 여백이 없다(pen `QCtib`).
-          Pressable(
-            onTap: onReview,
-            child: SizedBox(
-              height: 48,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: rated ? AppSpacing.md : 0),
-                child: Center(
-                  child: Text(context.l10n.homeReviewButton, style: AppTypography.button.copyWith(color: AppColors.primaryText)),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _rating(BuildContext context) => Row(
-        children: [
-          Text(
-            rating.toStringAsFixed(1),
-            style: AppTypography.subtitle.copyWith(fontWeight: FontWeight.w700, color: AppColors.ink),
-          ),
-          const SizedBox(width: 6),
-          for (var i = 0; i < 5; i++) ...[
-            if (i > 0) const SizedBox(width: 1),
-            const Icon3d(AppIcon3d.star, size: 15),
-          ],
-          if (count case final known?) ...[
-            const SizedBox(width: 6),
-            Text(
-              context.l10n.homeReviewCount(count: known),
-              style: AppTypography.caption.copyWith(fontWeight: FontWeight.w500, color: AppColors.muted),
-            ),
-          ],
-        ],
-      );
-
-  Widget _prompt(BuildContext context) => Text(
-        context.l10n.homeReviewPrompt,
-        maxLines: 1,
-        style: AppTypography.labelSmall.copyWith(height: 1.4, color: AppColors.ink),
-      );
 }
 
 /// 프로필 완성도 카드(pen `usk5M` → `xEpOD` / `e26o6` Profile Completion Banner 10-15 — 328×92 · primary-wash · 모서리 24 · 오른쪽 chevron,

@@ -129,6 +129,15 @@ abstract final class AppIcons {
   /// 화면 15 지인 리뷰 칸 — "친구들이 본 나" (pen `o9BA0/GAMlp`) · "내가 쓴 리뷰" (pen `tStBN/GAMlp`)
   static const IconData heartHandshake = LucideIcons.heartHandshake;
   static const IconData messageSquareText = LucideIcons.messageSquareText;
+
+  /// 포춘쿠키 연속 칩 (pen `PkhMU`)
+  static const IconData flame = LucideIcons.flame;
+  /// 포춘쿠키 깨기 무대 손가락 (pen `m2U4d`) · 누르는 법 줄 (pen `e9LRXF`)
+  static const IconData pointer = LucideIcons.pointer;
+  /// 포춘쿠키 행운 칩 · 장소 (pen `GjQJq`)
+  static const IconData mapPin = LucideIcons.mapPin;
+  /// 포춘쿠키 행운 칩 · 시간 (pen `o81sZ`)
+  static const IconData alarmClock = LucideIcons.alarmClock;
 }
 
 /// 3D 그림 아이콘 (2026-10-01 디자인 개편 — pen 라이브러리 `Z54et > fIXLw 3D Icon Library`, 괄호 안은 타일 id).
@@ -213,8 +222,6 @@ enum AppIcon3d {
   chat('feature-icon-chat-3d-tight'),
   /// 홈 통계 · 가입(라이브러리 밖)
   join('feature-icon-join-neutral-3d'),
-  /// 홈 통계 · 보냄(라이브러리 밖)
-  send('feature-icon-send-3d'),
   /// 별점(라이브러리 밖)
   star('feature-icon-star-3d');
 

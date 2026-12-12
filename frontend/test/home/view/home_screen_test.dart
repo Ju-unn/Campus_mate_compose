@@ -18,6 +18,8 @@ import 'package:campus_mate/core/app_update/update_requirement_provider.dart';
 import 'package:campus_mate/core/theme/app_colors.dart';
 import 'package:campus_mate/core/router/app_routes.dart';
 import 'package:campus_mate/core/theme/app_motion.dart';
+import 'package:campus_mate/fortune/model/repository/fortune_repository_provider.dart';
+import 'package:campus_mate/fortune/view/fortune_home_card.dart';
 import 'package:campus_mate/home/model/data/cohort_wait.dart';
 import 'package:campus_mate/home/model/data/home_people.dart';
 import 'package:campus_mate/home/model/repository/home_repository_provider.dart';
@@ -31,6 +33,7 @@ import 'package:campus_mate/home/view/home_grid.dart';
 import 'package:campus_mate/home/view/home_screen.dart';
 import 'package:campus_mate/home/view/mosaic_rail.dart';
 import 'package:campus_mate/home/view/mosaic_tile.dart';
+import 'package:campus_mate/home/view/stat_tile.dart';
 import 'package:campus_mate/home/view/notify_icon_button.dart';
 import 'package:campus_mate/home/view/tag.dart';
 import 'package:campus_mate/home/viewmodel/home_people_provider.dart';
@@ -56,6 +59,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../chat/model/repository/fake_chat_repository.dart';
+import '../../fortune/model/repository/fake_fortune_repository.dart';
 import '../../billing/store/view/pretendard.dart';
 import '../../matching/model/repository/fake_card_repository.dart';
 import '../../me/model/repository/fake_me_repository.dart';
@@ -93,29 +97,23 @@ final _heroSwitcher = find.byType(AnimatedSwitcher).first;
 
 void main() {
   const summary = HomeSummary(
-    deliveredCards: 1234567,
-    signups: 862,
-    conversationsStarted: 391,
+    signups: 1234567,
+    matches: 862,
     reviewRating: 4.6,
-    reviewCount: 57,
     campuses: ['가람대', '새솔대'],
     profileCompletionPercent: 40,
   );
 
   HomeSummary summaryWith({
-    int? delivered,
     int? signups,
-    int? conversations,
+    int? matches,
     int? percent,
     double? rating,
-    int? reviews,
     List<ProfileCompletionItem> missing = const [],
   }) => HomeSummary(
-    deliveredCards: delivered ?? summary.deliveredCards,
     signups: signups ?? summary.signups,
-    conversationsStarted: conversations ?? summary.conversationsStarted,
+    matches: matches ?? summary.matches,
     reviewRating: rating ?? summary.reviewRating,
-    reviewCount: reviews ?? summary.reviewCount,
     campuses: summary.campuses,
     profileCompletionPercent: percent ?? summary.profileCompletionPercent,
     profileCompletionMissing: missing,
@@ -127,11 +125,9 @@ void main() {
     HomeBanner(imageUrl: 'https://cdn.test/b.webp', altText: '곧 1월 1일이에요'),
   ];
   const withBanners = HomeSummary(
-    deliveredCards: 1234567,
-    signups: 862,
-    conversationsStarted: 391,
+    signups: 1234567,
+    matches: 862,
     reviewRating: 4.6,
-    reviewCount: 57,
     campuses: ['가람대', '새솔대'],
     profileCompletionPercent: 40,
     banners: banners,
@@ -150,6 +146,7 @@ void main() {
     FakeCardRepository? cards,
     FakeHomeRepository? home,
     Result<MyProfile> me = const FailureResult(NetworkFailure()),
+    FakeFortuneRepository? fortune,
     bool settle = true,
     List<Override> overrides = const [],
   }) async {
@@ -162,6 +159,8 @@ void main() {
         // 하단 내비 뱃지가 수락 대기·안 읽은 메시지를 읽는다(§8.8). hero 는 오늘 탭 상태를 읽는다.
         cardRepositoryProvider.overrideWithValue(cards ?? (FakeCardRepository()..today = today)),
         chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
+        // 기본은 깨기 전 포춘쿠키 카드가 링크 칸 아래에 있다.
+        fortuneRepositoryProvider.overrideWithValue(fortune ?? FakeFortuneRepository()),
       ],
     );
     addTearDown(container.dispose);
@@ -460,105 +459,145 @@ void main() {
   });
 
   // 1.0.9 pen 28-A(`RhwwQ` 통계 줄 `X5WJO` 켜짐): 11-12 에 뺀 숫자 3칸을 링크 칸 위에 되살린다.
-  testWidgets('숫자 3칸 — 요약 값을 천 단위 쉼표로 링크 칸 위에 그린다(1.0.9 pen 28-A)', (tester) async {
+  // 12-12(pen 30번 판 `jsmAa`): 세 칸이 가입자 수 · 매칭 성립 쌍 · 리뷰(평점)로 바뀌었다.
+  testWidgets('숫자 3칸 — 가입자 수 · 매칭 성립 쌍(천 단위 쉼표) · 리뷰 평점을 링크 칸 위에 그린다', (tester) async {
     penFrame(tester);
     await pump(tester);
     await tester.drag(_mainList, const Offset(0, -400));
     await tester.pump(const Duration(seconds: 1));
 
-    for (final shown in ['1,234,567', '862', '391', '전달된 카드', '가입 수', '시작된 대화']) {
+    for (final shown in ['1,234,567', '862', '4.6', '가입자 수', '매칭 성립 쌍', '리뷰']) {
       expect(find.descendant(of: find.byType(HomeGrid), matching: find.text(shown)), findsOneWidget, reason: shown);
     }
   });
 
-  testWidgets('숫자 3칸 — 서버가 셋 다 0 을 주면(문턱 아래) 통계 줄 없이 링크 칸만 남는다', (tester) async {
+  testWidgets('숫자 3칸 — 가입자 수 · 매칭이 0 이고 평점이 없으면 통계 줄 없이 링크 칸만 남는다', (tester) async {
     penFrame(tester);
-    await pump(tester, result: Success(summaryWith(delivered: 0, signups: 0, conversations: 0)));
+    await pump(tester, result: Success(summaryWith(signups: 0, matches: 0, rating: 0)));
 
-    expect(find.text('전달된 카드'), findsNothing);
+    expect(find.byType(StatTile), findsNothing);
     expect(tester.getSize(find.byType(HomeGrid)), const Size(328, 80));
   });
 
-  // 리뷰 띠 되살리기(2026-11-15 사용자 「링크 있으니깐 리뷰 살리기 가능하지 않나?」, pen 시안 A `TdmIQ` · 마스터 `L7wKi`):
-  // 링크 칸 아래 24 · 참여 대학 위 24.
-  group('리뷰 띠(pen `L7wKi`)', () {
-    Finder strip() => find.byKey(homeReviewStripKey);
+  // 리뷰 띠(pen `L7wKi`)를 빼고 숫자 줄 셋째 칸으로 옮겼다(12-12, pen 30번 판 yjnLh — 리뷰 칸 `hUfzV` 인스턴스 `w6Snz`).
+  // 띠 · 그 앞 24 가 빠져 포춘쿠키 카드 아래 24 에 바로 참여 대학이 온다(아래 블록 사이 · 좌표 시험).
+  group('리뷰 칸(pen `hUfzV`) · 리뷰 띠 없음', () {
+    Finder review() => find.byKey(homeStatReviewKey);
 
-    testWidgets('평가가 있으면 별점 · 별 다섯 · "(N명 평가)" · "리뷰 남기기", 328×64 · #FFF8EC · 모서리 14, 링크 칸 → 24 → 띠 → 24 → 참여 대학', (tester) async {
+    testWidgets('평점이 있으면 숫자 줄 셋째 칸에 "4.6" · "리뷰", 104×112 — 옛 리뷰 띠 글은 없다', (tester) async {
+      penFrame(tester);
+      await pump(tester);
+
+      expect(find.descendant(of: find.byType(HomeGrid), matching: review()), findsOneWidget);
+      expect(tester.getSize(review()), const Size(104, 112));
+      expect(find.descendant(of: review(), matching: find.text('4.6')), findsOneWidget);
+      expect(find.descendant(of: review(), matching: find.text('리뷰')), findsOneWidget);
+      for (final gone in ['(57명 평가)', 'CampusMate 가 마음에 드셨나요?', '리뷰 남기기']) {
+        expect(find.text(gone), findsNothing, reason: gone);
+      }
+    });
+
+    testWidgets('평가 0명(평점 0) — 리뷰 칸을 숨기고 남은 두 칸이 반반', (tester) async {
+      penFrame(tester);
+      await pump(tester, result: Success(summaryWith(rating: 0)));
+
+      expect(review(), findsNothing);
+      expect(find.text('0.0'), findsNothing);
+      expect(tester.getSize(find.ancestor(of: find.text('가입자 수'), matching: find.byType(StatTile))).width, 160);
+    });
+
+    // 안드로이드: 플레이 별점 보고서에는 평가 수가 없다 — 앱은 평가 수를 읽지 않고 평점만으로 칸을 그린다.
+    testWidgets('평점만 있으면(가입자 수 · 매칭 0) 리뷰 칸 하나가 줄을 채운다', (tester) async {
+      penFrame(tester);
+      await pump(
+        tester,
+        result: const Success(HomeSummary(
+          signups: 0,
+          matches: 0,
+          reviewRating: 4.5,
+          campuses: ['가람대'],
+          profileCompletionPercent: 40,
+        )),
+      );
+
+      expect(find.descendant(of: review(), matching: find.text('4.5')), findsOneWidget);
+      expect(tester.getSize(review()), const Size(328, 112));
+    });
+
+    testWidgets('스토어 주소가 없는 플랫폼(웹 · 데스크톱)이면 리뷰 칸을 그리지 않는다', (tester) async {
+      penFrame(tester);
+      await pump(tester, overrides: [storeListingProvider.overrideWithValue(const StoreListing(null))]);
+
+      expect(review(), findsNothing);
+      expect(find.text('4.6'), findsNothing);
+    });
+  });
+
+  // 포춘쿠키(12-12 설계서 §6.1): 링크 칸(HomeGrid) 다음 · 참여 대학 앞(리뷰 띠는 12-12 에 숫자 줄 리뷰 칸으로 옮겼다).
+  group('포춘쿠키 카드 자리', () {
+    testWidgets('링크 칸 → 24 → 포춘쿠키 카드 → 24 → 참여 대학, 폭 328', (tester) async {
       penFrame(tester);
       await pump(tester);
       await tester.ensureVisible(find.text('참여 중인 대학'));
       await tester.pump(const Duration(seconds: 1));
 
-      expect(find.text('4.6'), findsOneWidget);
-      expect(find.text('(57명 평가)'), findsOneWidget);
-      expect(find.text('리뷰 남기기'), findsOneWidget);
-      expect(find.text('CampusMate 가 마음에 드셨나요?'), findsNothing);
-      final rect = tester.getRect(strip());
-      expect(rect.size, const Size(328, 64));
-      final box = tester.widget<Container>(strip()).decoration! as BoxDecoration;
-      expect((box.color, box.borderRadius), (AppColors.reviewStripSurface, BorderRadius.circular(14)));
-      expect(rect.top - tester.getRect(find.byType(HomeGrid)).bottom, 24);
-      expect(tester.getRect(find.text('참여 중인 대학')).top - rect.bottom, 24);
-      final button = tester.widget<Text>(find.text('리뷰 남기기')).style!;
-      expect((button.fontSize, button.fontWeight, button.color), (16, FontWeight.w700, AppColors.primaryText));
-      expect(tester.getSize(find.ancestor(of: find.text('리뷰 남기기'), matching: find.byType(Pressable))).height, 48);
+      final card = tester.getRect(find.byKey(fortuneHomeCardKey));
+      expect(card.top - tester.getRect(find.byType(HomeGrid)).bottom, 24);
+      expect(tester.getRect(find.text('참여 중인 대학')).top - card.bottom, 24);
+      expect(card.width, 328);
     });
 
-    testWidgets('평가 0명 — 띠를 숨기지 않고 "CampusMate 가 마음에 드셨나요?"(14/600 ink) + "리뷰 남기기", 별점 · 평가 수는 없다', (tester) async {
-      penFrame(tester);
-      await pump(tester, result: Success(summaryWith(rating: 0, reviews: 0)));
-      await tester.ensureVisible(strip());
-      await tester.pump(const Duration(seconds: 1));
-
-      final prompt = find.text('CampusMate 가 마음에 드셨나요?');
-      expect(prompt, findsOneWidget);
-      final style = tester.widget<Text>(prompt).style!;
-      expect((style.fontSize, style.fontWeight, style.color), (14, FontWeight.w600, AppColors.ink));
-      expect(tester.widget<Text>(prompt).maxLines, 1);
-      expect(find.text('리뷰 남기기'), findsOneWidget);
-      expect(find.text('0.0'), findsNothing);
-      expect(find.textContaining('명 평가'), findsNothing);
-      expect(tester.getSize(strip()), const Size(328, 64));
-      // pen `QCtib`: 이 상태의 버튼은 가로 안쪽 여백이 없다 — 버튼 칸 폭 = 글자 폭.
-      final button = find.ancestor(of: find.text('리뷰 남기기'), matching: find.byType(Pressable));
-      expect(tester.getSize(button).width, tester.getSize(find.text('리뷰 남기기')).width);
-      expect(tester.takeException(), isNull);
-    });
-
-    // 안드로이드: 플레이 별점 보고서에는 평가 수가 없다(서버 count null) — 별점만 보이고 "(N명 평가)" 는 숨긴다.
-    testWidgets('평가 수를 모르면(null) 별점 · 별만 보이고 "(N명 평가)" 는 없다', (tester) async {
-      penFrame(tester);
-      await pump(
-        tester,
-        result: const Success(HomeSummary(
-          deliveredCards: 0,
-          signups: 0,
-          conversationsStarted: 0,
-          reviewRating: 4.5,
-          reviewCount: null,
-          campuses: ['가람대'],
-          profileCompletionPercent: 40,
-        )),
-      );
-      await tester.ensureVisible(strip());
-      await tester.pump(const Duration(seconds: 1));
-
-      expect(find.text('4.5'), findsOneWidget);
-      expect(find.textContaining('명 평가'), findsNothing);
-      expect(find.text('CampusMate 가 마음에 드셨나요?'), findsNothing);
-      expect(find.text('리뷰 남기기'), findsOneWidget);
-    });
-
-    testWidgets('스토어 주소가 없는 플랫폼(웹 · 데스크톱)이면 띠를 그리지 않는다 — 링크 칸 아래 24 에 참여 대학', (tester) async {
+    testWidgets('스토어가 없어도(리뷰 칸 없음) 링크 칸 바로 아래 24', (tester) async {
       penFrame(tester);
       await pump(tester, overrides: [storeListingProvider.overrideWithValue(const StoreListing(null))]);
+      await tester.ensureVisible(find.byKey(fortuneHomeCardKey));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(tester.getRect(find.byKey(fortuneHomeCardKey)).top - tester.getRect(find.byType(HomeGrid)).bottom, 24);
+    });
+
+    testWidgets('fortune card hides on failure — 카드는 앞 여백째 빠지고 링크 칸 · 참여 대학은 그대로', (tester) async {
+      penFrame(tester);
+      await pump(tester, fortune: FakeFortuneRepository(today: const FailureResult(ServerUnavailableFailure())));
       await tester.ensureVisible(find.text('참여 중인 대학'));
       await tester.pump(const Duration(seconds: 1));
 
-      expect(strip(), findsNothing);
-      expect(find.text('리뷰 남기기'), findsNothing);
+      expect(find.byKey(fortuneHomeCardKey), findsNothing);
+      expect(find.byType(HomeGrid), findsOneWidget);
       expect(tester.getRect(find.text('참여 중인 대학')).top - tester.getRect(find.byType(HomeGrid)).bottom, 24);
+    });
+
+    testWidgets('홈에 처음 들어오면 한 번 읽고, 다른 탭에 갔다 돌아오면 다시 읽는다(0시를 넘겨도 새 쿠키)', (tester) async {
+      final fortune = FakeFortuneRepository();
+      await pump(tester, fortune: fortune);
+      expect(fortune.todayCalls, 1);
+
+      router.go(AppRoutes.today);
+      await tester.pump();
+      router.go(AppRoutes.home);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(fortune.todayCalls, 2);
+    });
+
+    testWidgets('앱이 다시 앞으로 오면 다시 읽는다', (tester) async {
+      final fortune = FakeFortuneRepository();
+      await pump(tester, fortune: fortune);
+
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+
+      expect(fortune.todayCalls, 2);
     });
   });
 
@@ -643,11 +682,9 @@ void main() {
   group('campus-strip 자동 흐름(칩 5개 이상)', () {
     const five = ['가람대', '새솔대', '누리대', '한빛대', '다온대'];
     HomeSummary withCampuses(List<String> campuses) => HomeSummary(
-          deliveredCards: summary.deliveredCards,
           signups: summary.signups,
-          conversationsStarted: summary.conversationsStarted,
+          matches: summary.matches,
           reviewRating: summary.reviewRating,
-          reviewCount: summary.reviewCount,
           campuses: campuses,
           profileCompletionPercent: summary.profileCompletionPercent,
         );
@@ -832,11 +869,9 @@ void main() {
 
     testWidgets('학교 대기(19 코호트) 사용자는 `/home/people` 을 부르지 않는다', (tester) async {
       final home = FakeHomeRepository(Success(HomeSummary(
-        deliveredCards: summary.deliveredCards,
         signups: summary.signups,
-        conversationsStarted: summary.conversationsStarted,
+        matches: summary.matches,
         reviewRating: summary.reviewRating,
-        reviewCount: summary.reviewCount,
         campuses: summary.campuses,
         profileCompletionPercent: summary.profileCompletionPercent,
         cohort: CohortWait(firstCardAt: DateTime.now().add(const Duration(days: 3)), recruitCount: 5),
@@ -1094,15 +1129,15 @@ void main() {
   });
 
   group('카드형 누름 반응(DESIGN §7 press)', () {
-    testWidgets('완성도 카드 · "리뷰 남기기" 는 Pressable 이다 — 누르는 동안 투명도만 내려간다', (tester) async {
+    testWidgets('완성도 카드는 Pressable 이다 — 누르는 동안 투명도만 내려간다', (tester) async {
       penFrame(tester);
       await pump(tester);
-      // 리뷰 띠가 돌아와 완성도 카드가 유리 내비 아래에 있다 — 끝까지 바로 옮겨 알약 위로 꺼낸다(끌면 당김 늘어남이 치수를 바꾼다).
+      // 완성도 카드가 유리 내비 아래에 걸린다 — 끝까지 바로 옮겨 알약 위로 꺼낸다(끌면 당김 늘어남이 치수를 바꾼다).
       final position = tester.state<ScrollableState>(_mainList).position;
       position.jumpTo(position.maxScrollExtent);
       await tester.pump(const Duration(seconds: 1));
 
-      for (final text in ['리뷰 남기기', '프로필 완성도 40%']) {
+      for (final text in ['프로필 완성도 40%']) {
         final pressable = find.ancestor(of: find.text(text), matching: find.byType(Pressable));
         expect(pressable, findsOneWidget, reason: text);
         final rect = tester.getRect(find.text(text));
@@ -1123,11 +1158,11 @@ void main() {
       await pump(tester, settle: false);
 
       final entrances = tester.widgetList<Entrance>(find.byType(Entrance)).toList();
-      // 레일 · 링크 칸 · 리뷰 띠 · 참여 대학 · 완성도 카드 다섯 블록(시안 A `TdmIQ` — 배너 없는 요약, 숫자 칸은 빠졌다).
+      // 레일 · 칸 묶음 · 참여 대학 · 완성도 카드 네 블록(배너 없는 요약, 포춘쿠키는 아직 읽는 중, 리뷰 띠는 12-12 에 뺐다).
       expect(
         entrances.map((e) => (e.rise, e.delay, e.duration, e.curve, e.enabled)),
         [
-          for (var i = 0; i < 5; i++)
+          for (var i = 0; i < 4; i++)
             (8.0, Duration(milliseconds: 40 * i), AppMotion.standard, AppMotion.standardCurve, true),
         ],
       );
@@ -1211,8 +1246,9 @@ void main() {
   });
   }
 
-  // 시안 A `TdmIQ`(11-16): hero → 24 → 레일 제목(25) → 10 → 레일 → 24 → [배너] → 24 → 링크 칸(328×80) → 24 → 리뷰 띠(64) → 24 →
+  // 시안 A `TdmIQ`(11-16): hero → 24 → 레일 제목(25) → 10 → 레일 → 24 → [배너] → 24 → 링크 칸(328×80) → 24 → 포춘쿠키(12-12) → 24 →
   // 참여 대학 제목(25) → 8 → 칩 → 24 → 완성도 카드. 링크 칸 위에 숫자 3칸(112) + 8 이 붙어 칸 묶음이 328×200(1.0.9 pen 28-A).
+  // 리뷰 띠(64) · 그 앞 24 는 12-12 에 뺐다(pen yjnLh — 쿠키 아래 Spacer24 `YhlDo` 다음이 참여 대학).
   testWidgets('블록 사이 — hero 아래 24 에 레일 제목 · 블록마다 24 · 대학 제목 아래 8 에 칩 · 칩 아래 24 에 완성도 카드', (tester) async {
     penFrame(tester);
     await pump(tester);
@@ -1223,21 +1259,21 @@ void main() {
     final grid = tester.getRect(find.byType(HomeGrid));
     final campusTitle = tester.getRect(find.text('참여 중인 대학'));
     final tag = tester.getRect(find.byType(Tag).first);
+    final fortune = tester.getRect(find.byKey(fortuneHomeCardKey));
     final card = tester.getRect(find.byKey(homeProfileNudgeKey));
-    final review = tester.getRect(find.byKey(homeReviewStripKey));
     expect(railTitle.top - hero.bottom, 24);
     expect(rail.top - railTitle.bottom, 10);
     expect(grid.top - rail.bottom, 24);
     expect(grid.size, const Size(328, 200));
-    expect(review.top - grid.bottom, 24);
-    expect(campusTitle.top - review.bottom, 24);
+    expect(fortune.top - grid.bottom, 24);
+    expect(campusTitle.top - fortune.bottom, 24);
     expect(tag.top - campusTitle.bottom, 8);
     expect(card.top - tester.getRect(find.byType(Tag).last).bottom, 24);
   });
 
   // 위 간격으로 셈한 좌표(앱바 56 포함). 배너 없음: hero 64~224 · 레일 제목 248(25) · 레일 283~423 · 칸 묶음 447~647(숫자 112 + 8 + 링크 80) ·
-  // 리뷰 띠 671~735 · 대학 759(25) · 칩 792 · 완성도 844(칩 없는 카드 58). 배너 있음: 배너 447~647(그림 184 + 10 + 점 6) ·
-  // 칸 묶음 671~871 · 리뷰 띠 895 · 대학 983.
+  // 포춘쿠키 671~749(12-12) · 대학 773(25) · 칩 806 · 완성도 858(칩 없는 카드 58). 배너 있음: 배너 447~647(그림 184 + 10 + 점 6) ·
+  // 칸 묶음 671~871 · 포춘쿠키 895 · 대학 997. 리뷰 띠 64 + 24 는 12-12 에 빠졌다.
   testWidgets('좌표 — 배너 없음 · 있음', (tester) async {
     penFrame(tester);
     await pump(tester);
@@ -1248,20 +1284,20 @@ void main() {
     expect(tester.getRect(find.byType(MosaicRail)).top, 283);
     expect(tester.getRect(find.byType(MosaicRail)).bottom, 423);
     expect(tester.getRect(find.byType(HomeGrid)), const Rect.fromLTWH(16, 447, 328, 200));
-    expect(tester.getRect(find.byKey(homeReviewStripKey)), const Rect.fromLTWH(16, 671, 328, 64));
-    expect(tester.getRect(find.text('참여 중인 대학')).top, 759);
-    expect(tester.getRect(find.byType(Tag).first).top, 792);
-    expect(tester.getRect(find.byKey(homeProfileNudgeKey)), const Rect.fromLTWH(16, 844, 328, 58));
+    expect(tester.getRect(find.byKey(fortuneHomeCardKey)), const Rect.fromLTWH(16, 671, 328, 78));
+    expect(tester.getRect(find.text('참여 중인 대학')).top, 773);
+    expect(tester.getRect(find.byType(Tag).first).top, 806);
+    expect(tester.getRect(find.byKey(homeProfileNudgeKey)), const Rect.fromLTWH(16, 858, 328, 58));
 
     await pump(tester, result: const Success(withBanners));
     expect(tester.getRect(find.byType(HomeBannerCarousel)), const Rect.fromLTWH(16, 447, 328, 200));
     expect(tester.getRect(find.byType(HomeGrid)), const Rect.fromLTWH(16, 671, 328, 200));
-    // 리뷰 띠(895) · 대학(983)은 칸 묶음이 커져 아직 안 지어진다 — 내려서 칸 묶음 기준으로 같은 거리를 본다.
-    await tester.drag(_mainList, const Offset(0, -200));
+    // 포춘쿠키(895) · 대학(997)은 칸 묶음이 커져 아직 안 지어진다 — 내려서 칸 묶음 기준으로 같은 거리를 본다.
+    await tester.drag(_mainList, const Offset(0, -300));
     await tester.pump();
     final grid = tester.getRect(find.byType(HomeGrid));
-    expect(tester.getRect(find.byKey(homeReviewStripKey)).top - grid.top, 895 - 671);
-    expect(tester.getRect(find.text('참여 중인 대학')).top - grid.top, 983 - 671);
+    expect(tester.getRect(find.byKey(fortuneHomeCardKey)).top - grid.top, 895 - 671);
+    expect(tester.getRect(find.text('참여 중인 대학')).top - grid.top, 997 - 671);
   });
 
   testWidgets('바로가기 줄은 없다 — hero 다음이 바로 레일이다(사용자 결정 10-15)', (tester) async {
@@ -1543,11 +1579,9 @@ void main() {
   // 출시 전 막기(사용자 결정 11-11 「대기 화면 + 설정만」) — pen `tUaGw` 는 하단 내비가 없고 앱바 `D4Q6U` 는 톱니만이다.
   group('19 코호트 — 메인 탭 안에서 바꿔 끼운다(계획서 결정 1)', () {
     HomeSummary waiting() => HomeSummary(
-          deliveredCards: summary.deliveredCards,
           signups: summary.signups,
-          conversationsStarted: summary.conversationsStarted,
+          matches: summary.matches,
           reviewRating: summary.reviewRating,
-          reviewCount: summary.reviewCount,
           campuses: summary.campuses,
           profileCompletionPercent: summary.profileCompletionPercent,
           cohort: CohortWait(firstCardAt: DateTime.now().add(const Duration(days: 3)), recruitCount: 5),
@@ -1611,11 +1645,9 @@ void main() {
         ];
 
     HomeSummary waiting() => HomeSummary(
-          deliveredCards: summary.deliveredCards,
           signups: summary.signups,
-          conversationsStarted: summary.conversationsStarted,
+          matches: summary.matches,
           reviewRating: summary.reviewRating,
-          reviewCount: summary.reviewCount,
           campuses: summary.campuses,
           profileCompletionPercent: summary.profileCompletionPercent,
           cohort: CohortWait(firstCardAt: DateTime.now().add(const Duration(days: 3)), recruitCount: 5),
