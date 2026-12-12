@@ -34,7 +34,7 @@ MULTILINE = [
     ("onboarding_bio", BioRequest, lambda v: {"bio": v}, "안녕하세요\n반가워요"),
     ("ideal_note", IdealNoteRequest, lambda v: {"note": v}, "다정하고 대화가 잘 통하는 사람"),
     ("me_bio", ProfileUpdateRequest, lambda v: {"bio": v}, "안녕하세요\n반가워요"),
-    ("chat", MessageRequest, lambda v: {"body": v}, "ㅋㅋㅋ"),
+    ("chat", MessageRequest, lambda v: {"body": v, "client_id": str(uuid4())}, "ㅋㅋㅋ"),
     ("poll_question", PollRequest, lambda v: {"question": v}, "짜장면\n짬뽕?"),
     ("comment", CommentRequest, lambda v: {"body": v}, "저도요\n좋아요"),
     ("friend_review", ReviewRequest, lambda v: {"reviewee_id": str(uuid4()), "tags": [_TAG], "comment": v}, "좋은 친구"),
