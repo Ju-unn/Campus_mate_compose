@@ -105,7 +105,7 @@ async def _go(community, commenter=COMMENTER, question="학식 vs 편의점") ->
 
 async def test_pushes_the_poll_author_once_with_title_question_and_poll_data(pushes):
     await _go(_community([]))
-    assert pushes == [(AUTHOR, "poll_comment", "내 질문에 새 댓글이 달렸어요", "학식 vs 편의점", DATA)]
+    assert pushes == [(AUTHOR, "poll_comment", "내 글에 새 댓글이 달렸어요", "학식 vs 편의점", DATA)]
 
 
 async def test_does_not_push_when_the_author_comments_on_their_own_poll(pushes):
