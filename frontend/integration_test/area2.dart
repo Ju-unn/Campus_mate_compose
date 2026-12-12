@@ -31,7 +31,9 @@ const _railTitles = ['지금 함께 있는 사람들', '곧 더 많은 사람들
 const _campusTitle = '참여 중인 대학'; // :109
 // 홈 v3(pen `kkKiZ`, 11-12): 숫자 3칸 · 이벤트 · 곧 열려요 칸은 없다(사용자 결정).
 // 홈 v3.1(11-16): 에브리타임 칸 자리에 문의하기, 리뷰 띠는 되살렸다(안드로이드 폰은 스토어가 있어 늘 보인다).
-const _goneLabels = ['전달된 카드', '가입 수', '시작된 대화', '이벤트', '곧 열려요', '에브리타임']; // 빠진 글 — 0개여야 한다
+// 1.0.9(pen 28-A): 숫자 3칸(전달된 카드 · 가입 수 · 시작된 대화)을 되살렸다 — 서버 문턱(HOME_STATS_MIN_SIGNUPS) 아래면 숨어 보일지가
+// 서버 값에 달려 이 목록에서 뺐다.
+const _goneLabels = ['이벤트', '곧 열려요', '에브리타임']; // 빠진 글 — 0개여야 한다
 const _linkTiles = ['인스타그램', '문의하기']; // home_grid.dart — 요약을 받으면 늘 있다
 const _reviewCta = '리뷰 남기기'; // home_screen.dart _ReviewStrip homeReviewButton
 const _completionLead = '프로필 완성도'; // home_screen.dart _ProfileNudge '프로필 완성도 $percent%'
