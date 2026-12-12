@@ -66,6 +66,8 @@ class AccountWorld:
         self.taste_unsplit: list[str] = []     # 취향 단어 칸이 null 인 profile_vectors 행(나누기 실패)
         self.fail: set[str] = set()            # "DELETE /storage/v1/object/avatars" 처럼 막을 요청
         self.withdraw_bodies: list[dict] = []
+        # 탈퇴 사유(withdrawal_reasons) — 서버가 넣은 줄 그대로.
+        self.leave_reasons: list[dict] = []
         # school_email_claims(학교 메일 인증 기록) — profile_id → {school_email_hmac(bytea 리터럴), key_version}.
         # ME 는 학교 메일(EMAIL)로 인증을 마친 사람이다. 탈퇴의 재가입 제한 해시는 이 행에서 온다(auth 의 email 이 아니다).
         self.claims: dict[str, dict] = {
@@ -282,6 +284,11 @@ class AccountWorld:
         if row and row["status"] != "withdrawn":
             row.update(status="withdrawn", withdrawn_at=NOW)
         return httpx.Response(204)
+
+    def _withdrawal_reasons(self, method, params, body):
+        assert method == "POST"
+        self.leave_reasons.append(body)
+        return httpx.Response(201)
 
     def _push_tokens(self, method, params, body):
         assert method == "DELETE"
