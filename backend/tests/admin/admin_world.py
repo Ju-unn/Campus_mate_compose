@@ -455,6 +455,11 @@ class AdminWorld:
             return httpx.Response(200, json=[], headers={"Content-Range": f"*/{count}"})
         if path == "/rest/v1/purchases" and method == "GET" and "is_test" in params:  # 최근 결제 목록(쪽 · 건수)
             rows = [r for r in self.purchases if str(r["is_test"]).lower() == params["is_test"].removeprefix("eq.")]
+            if "purchased_at" in params:  # 달별 매출의 gte.<한국 시간 첫 달 1일> — 글자가 아니라 시각으로 비교한다
+                since = datetime.fromisoformat(params["purchased_at"].removeprefix("gte."))
+                rows = [r for r in rows if datetime.fromisoformat(r["purchased_at"]) >= since]
+            if "id" in params:  # read_all_pages 의 이어 읽기(keyset): id=gt.<앞 쪽 마지막 id>
+                rows = [r for r in rows if r["id"] > params["id"].removeprefix("gt.")]
             rows = _ordered_by(rows, params["order"])
             return page_response(request, [_project(r, params["select"]) for r in rows])
         if path == "/rest/v1/purchases" and method == "GET":

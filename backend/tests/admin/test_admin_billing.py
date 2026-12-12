@@ -16,6 +16,7 @@ ROUTES = [
     ("get", "/admin/billing/frequent-returns", None),
     ("get", "/admin/billing/summary", None),
     ("get", "/admin/billing/daily", None),
+    ("get", "/admin/billing/monthly", None),
     ("get", "/admin/billing/recent", None),
 ]
 
@@ -257,6 +258,77 @@ def test_summary_sums_revenue_and_refunds_separately(client, world, monkeypatch)
 
     assert client.get("/admin/billing/summary", headers=ADMIN_HEADERS).json() == {
         "month": "2026-10", "revenue_krw": 8700, "order_count": 3, "refunded_krw": 3000}
+
+
+# 달별 매출 -----------------------------------------------------------------------
+
+def _zero(month: str) -> dict:
+    return {"month": month, "revenue_krw": 0, "order_count": 0, "refunded_krw": 0,
+            "google": {"revenue_krw": 0, "order_count": 0}, "apple": {"revenue_krw": 0, "order_count": 0}}
+
+
+def test_monthly_splits_each_kst_month_by_store_with_the_daily_rules(client, world, monkeypatch):
+    monkeypatch.setattr(billing, "_today", lambda: date(2026, 12, 12))
+    world.purchases = [
+        _purchase(id="g1", price_krw=5700, purchased_at="2026-11-03T01:00:00+00:00"),
+        _purchase(id="g2", price_krw=3000, purchased_at="2026-11-20T01:00:00+00:00"),
+        _purchase(id="a1", store="app_store", price_krw=9900, purchased_at="2026-11-21T01:00:00+00:00"),
+        # 환불은 매출 · 건수가 아니라 환불 칸(일별 함수와 같다)
+        _purchase(id="r1", status="refunded", price_krw=3000, refunded_at="2026-11-22T00:00:00+00:00",
+                  purchased_at="2026-11-21T02:00:00+00:00"),
+        # 시험 결제는 빠진다
+        _purchase(id="t1", is_test=True, price_krw=99000, purchased_at="2026-11-21T03:00:00+00:00"),
+        # 한국 시간 12-01 00:30 = UTC 11-30 15:30 → 12월
+        _purchase(id="a2", store="app_store", price_krw=3000, purchased_at="2026-11-30T15:30:00+00:00"),
+        # 한국 시간 11-30 23:59 = UTC 11-30 14:59 → 11월
+        _purchase(id="g3", price_krw=1000, purchased_at="2026-11-30T14:59:00+00:00"),
+        # 첫 달 앞(한국 시간 10-31 23:00)은 읽지 않는다
+        _purchase(id="old", price_krw=7000, purchased_at="2026-10-31T14:00:00+00:00"),
+    ]
+
+    response = client.get("/admin/billing/monthly?months=2", headers=ADMIN_HEADERS)
+
+    assert response.status_code == 200
+    assert response.json() == {"months": [
+        {"month": "2026-11", "revenue_krw": 19600, "order_count": 4, "refunded_krw": 3000,
+         "google": {"revenue_krw": 9700, "order_count": 3}, "apple": {"revenue_krw": 9900, "order_count": 1}},
+        {"month": "2026-12", "revenue_krw": 3000, "order_count": 1, "refunded_krw": 0,
+         "google": {"revenue_krw": 0, "order_count": 0}, "apple": {"revenue_krw": 3000, "order_count": 1}},
+    ]}
+    query = world.calls("GET", "/rest/v1/purchases")[0].url.params
+    # 한국 시간 첫 달 1일 0시부터만 읽고, 구매자 · 주문 번호 · 토큰 해시는 고르지 않는다
+    assert query["is_test"] == "eq.false" and query["purchased_at"] == "gte.2026-11-01T00:00:00+09:00"
+    assert query["select"] == "id,store,status,price_krw,purchased_at"
+
+
+def test_monthly_defaults_to_twelve_months_oldest_first_with_empty_months(client, world, monkeypatch):
+    monkeypatch.setattr(billing, "_today", lambda: date(2026, 3, 5))
+
+    body = client.get("/admin/billing/monthly", headers=ADMIN_HEADERS).json()
+
+    assert [m["month"] for m in body["months"]] == [
+        "2025-04", "2025-05", "2025-06", "2025-07", "2025-08", "2025-09", "2025-10", "2025-11", "2025-12",
+        "2026-01", "2026-02", "2026-03"]
+    assert body["months"][0] == _zero("2025-04")
+    assert world.calls("GET", "/rest/v1/purchases")[0].url.params["purchased_at"] == "gte.2025-04-01T00:00:00+09:00"
+
+
+def test_monthly_reads_past_the_postgrest_row_cap(client, world, monkeypatch):
+    monkeypatch.setattr(billing, "_today", lambda: date(2026, 11, 30))
+    world.purchases = [_purchase(id=f"p{n:04d}", price_krw=1000, purchased_at="2026-11-10T01:00:00+00:00")
+                       for n in range(2001)]
+
+    body = client.get("/admin/billing/monthly?months=1", headers=ADMIN_HEADERS).json()
+
+    assert body["months"][0]["order_count"] == 2001 and body["months"][0]["revenue_krw"] == 2_001_000
+    # 1000 · 1000 · 1 · 빈 쪽 — 빈 쪽이 와야 끝(read_all_pages)
+    assert len(world.calls("GET", "/rest/v1/purchases")) == 4
+
+
+@pytest.mark.parametrize("months", ["0", "25", "x"])
+def test_monthly_months_is_bounded(client, world, months):
+    assert client.get(f"/admin/billing/monthly?months={months}", headers=ADMIN_HEADERS).status_code == 422
+    assert world.calls("GET", "/rest/v1/purchases") == []
 
 
 def test_order_number_never_reaches_response_logs_or_actions(client, world, caplog):
