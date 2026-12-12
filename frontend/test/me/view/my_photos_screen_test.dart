@@ -17,7 +17,7 @@ import 'package:campus_mate/l10n/app_localizations.dart';
 import 'package:campus_mate/me/model/repository/me_repository_provider.dart';
 import 'package:campus_mate/me/model/data/my_profile.dart';
 import 'package:campus_mate/me/model/data/photo_slot.dart';
-import 'package:campus_mate/me/view/edit_app_bar.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/me/view/my_photos_screen.dart';
 import 'package:campus_mate/me/view/photo_zoom_viewer.dart';
 import 'package:campus_mate/me/viewmodel/my_photos_view_model.dart';
