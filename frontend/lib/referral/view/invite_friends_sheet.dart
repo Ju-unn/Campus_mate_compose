@@ -19,7 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// 16i 친구 초대 시트를 띄운다. 설정 "친구 초대" 줄이 부른다. 딤은 조각 6 시트와 같은 [showSafetySheet] 를 쓴다.
+/// 16i 친구 초대 시트를 띄운다. 설정 "친구 초대" 줄과 화면 15 내 프로필 맨 위 "친구 초대" 줄이 부른다. 딤은 조각 6 시트와 같은 [showSafetySheet] 를 쓴다.
 Future<void> showInviteFriendsSheet(BuildContext context) =>
     showSafetySheet<void>(context, (_) => const InviteFriendsSheet());
 
