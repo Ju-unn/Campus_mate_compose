@@ -204,6 +204,18 @@ Map<String, Object?> returnedRow({
   };
 }
 
+/// 달별 매출 한 줄(서버 `/admin/billing/monthly` 모양)
+Map<String, Object?> monthRow(String month, {int google = 0, int googleCount = 0, int apple = 0, int appleCount = 0}) {
+  return {
+    'month': month,
+    'revenue_krw': google + apple,
+    'order_count': googleCount + appleCount,
+    'refunded_krw': 0,
+    'google': {'revenue_krw': google, 'order_count': googleCount},
+    'apple': {'revenue_krw': apple, 'order_count': appleCount},
+  };
+}
+
 /// 30일치 일 매출 — 마지막 날이 [lastDay]. [amounts] 가 30개보다 적으면 앞을 0 으로 채운다.
 List<Map<String, Object?>> thirtyDays(List<int> amounts, {DateTime? lastDay}) {
   final end = lastDay ?? DateTime.utc(2026, 10, 18);
@@ -256,6 +268,14 @@ class FakeUserServer {
     recentRow(id: 'pr2', profileId: null, heart: 100, price: 5700, status: 'refunded', store: 'app_store', purchasedAt: '2026-11-20T03:00:00+00:00'),
   ];
   Map<String, Object?> totals = userTotalsJson();
+
+  /// 달별 매출(오래된 순 — 서버 순서). 서버는 늘 12줄이지만 시험은 pen 예시 3달만.
+  List<Map<String, Object?>> months = [
+    monthRow('2026-10'),
+    monthRow('2026-11', google: 89400, googleCount: 10, apple: 57300, appleCount: 11),
+    monthRow('2026-12', google: 11400, googleCount: 2, apple: 37500, appleCount: 8),
+  ];
+  int? monthlyFailure;
 
   int? listFailure;
   int? totalsFailure;
@@ -351,6 +371,7 @@ class FakeUserServer {
     if (failure != null) return failure;
     if (path == '/admin/billing/frequent-returns') return _fail(returnedFailure) ?? _json(200, pageJson(returned, request.url.queryParameters));
     if (path == '/admin/billing/recent') return _fail(recentFailure) ?? _json(200, pageJson(recent, request.url.queryParameters));
+    if (path == '/admin/billing/monthly') return _fail(monthlyFailure) ?? _json(200, {'months': months});
     return switch (path) {
       '/admin/billing/summary' => _json(200, summary),
       '/admin/billing/daily' => _json(200, {'days': days}),

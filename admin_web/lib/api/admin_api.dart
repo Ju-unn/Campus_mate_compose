@@ -231,6 +231,14 @@ class AdminApi {
     });
   }
 
+  /// 한국 시간 달별 매출, 오래된 순 · 정확히 [months] 줄(이번 달은 오늘까지)
+  Future<List<MonthlyRevenue>> billingMonthly({int months = 12}) {
+    return _read(send('GET', '/admin/billing/monthly', query: {'months': '$months'}), (body) {
+      if (body case {'months': final List<Object?> rows}) return [for (final row in rows) MonthlyRevenue.fromJson(row)];
+      throw const FormatException('달별 매출의 모양이 아니에요');
+    });
+  }
+
   /// 최근 결제(시험 결제 제외), 최근 순 · 쪽당 [pageSize] — 누가 결제했는지. 주문 번호는 오지 않는다.
   Future<ListPage<BillingOrder>> billingRecent({int page = 1}) {
     return _page('/admin/billing/recent', {}, page, BillingOrder.fromJson, '최근 결제 목록');
