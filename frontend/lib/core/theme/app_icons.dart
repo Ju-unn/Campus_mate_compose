@@ -222,8 +222,6 @@ enum AppIcon3d {
   chat('feature-icon-chat-3d-tight'),
   /// 홈 통계 · 가입(라이브러리 밖)
   join('feature-icon-join-neutral-3d'),
-  /// 홈 통계 · 보냄(라이브러리 밖)
-  send('feature-icon-send-3d'),
   /// 별점(라이브러리 밖)
   star('feature-icon-star-3d');
 
