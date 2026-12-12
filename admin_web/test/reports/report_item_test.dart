@@ -40,6 +40,57 @@ void main() {
       expect(ReportSummary.fromJson({...reportRow('r')}..remove('open_reporters')).openReporters, isNull);
     });
 
+    group('신고자(reporter, 28-D)', () {
+      ReportSummary row({Object? reporter, int openReporters = 1, String status = 'open'}) =>
+          ReportSummary.fromJson(reportRow('r', reporter: reporter, openReporters: openReporters, status: status));
+
+      test('신고자를 대상과 같은 모양으로 읽는다 — 줄 글자는 "닉네임 · 학교"', () {
+        final item = row(reporter: targetProfile(id: 'p9', nickname: '닉네임F', university: '서울대학교'));
+
+        expect(item.reporter!.person!.id, 'p9');
+        expect(item.reporter!.isGone, isFalse);
+        expect(item.reporter!.line, '닉네임F · 서울대학교');
+        expect(item.reporterCell, '닉네임F · 서울대학교');
+      });
+
+      test('탈퇴 · 지워진 신고자(null)는 "탈퇴한 사용자"', () {
+        final item = row(reporter: null);
+
+        expect(item.reporter!.isGone, isTrue);
+        expect(item.reporter!.line, '탈퇴한 사용자');
+        expect(item.reporterCell, '탈퇴한 사용자');
+      });
+
+      test('칸이 없는 옛 응답이면 reporter null · 칸 글자 "—"', () {
+        final item = ReportSummary.fromJson(reportRow('r'));
+
+        expect(item.reporter, isNull);
+        expect(item.reporterCell, '—');
+      });
+
+      test('열린 줄 · 신고자가 있을 때만 "닉네임 외 N명"(N = 열린 신고자 수 - 1), N ≤ 0 이면 붙이지 않는다', () {
+        expect(row(reporter: targetProfile(nickname: '닉네임I'), openReporters: 3).reporterCell, '닉네임I 외 2명');
+        expect(row(reporter: targetProfile(nickname: '닉네임I'), openReporters: 1).reporterCell, '닉네임I · 연세대학교');
+        // 대상이 지워져 서버가 0 을 준 줄도 한 사람으로 그린다
+        expect(row(reporter: targetProfile(nickname: '닉네임I'), openReporters: 0).reporterCell, '닉네임I · 연세대학교');
+      });
+
+      test('닫힌 줄(조치 · 기각)은 open_reporters 가 이 줄 신고자를 세지 않으므로 "외 N명" 없이 "닉네임 · 학교"', () {
+        for (final status in ['actioned', 'dismissed']) {
+          expect(row(reporter: targetProfile(nickname: '닉네임I'), openReporters: 3, status: status).reporterCell, '닉네임I · 연세대학교', reason: status);
+        }
+      });
+
+      test('탈퇴 · 정리된 신고자(null)는 열린 줄이라도 "탈퇴한 사용자"만(수는 "신고자 수" 칸)', () {
+        expect(row(reporter: null, openReporters: 2).reporterCell, '탈퇴한 사용자');
+        expect(row(reporter: null, openReporters: 5).reporterCell, '탈퇴한 사용자');
+      });
+
+      test('신고자 모양이 틀리면 FormatException', () {
+        expect(() => row(reporter: {'id': 'p'}), throwsFormatException);
+      });
+    });
+
     test('투표 글의 대상 요약은 질문 앞부분(preview)이 먼저, 없으면 "닉네임 의 투표 글"', () {
       String summary(String type, {String? preview}) =>
           ReportSummary.fromJson(reportRow('r', type: type, preview: preview)).targetSummary;
@@ -100,6 +151,22 @@ void main() {
       expect(detail.openOthers, 1);
       // 함께 닫기 · 가림 해제에 보내는 "본 신고" 와 대화상자의 n 은 같은 목록에서 나온다
       expect(detail.openOtherIds, ['o1']);
+    });
+
+    test('같은 대상의 다른 신고 줄마다 신고자 — 있음 · 탈퇴(null) · 옛 응답(칸 없음)', () {
+      final detail = ReportDetail.fromJson({
+        ...reportRow('r1'),
+        'snapshot': defaultSnapshot('message'),
+        'content_status': null,
+        'open_reporters': 3,
+        'other_reports': [
+          otherReport('o1', reporter: targetProfile(nickname: '닉네임D')),
+          otherReport('o2', reporter: null),
+          otherReport('o3'),
+        ],
+      });
+
+      expect(detail.otherReports.map((o) => o.reporter?.line), ['닉네임D · 연세대학교', '탈퇴한 사용자', null]);
     });
 
     test('프로필 사본: 공개 아바타 URL · 실사진 서명 URL 들, 없으면 null · 빈 목록', () {

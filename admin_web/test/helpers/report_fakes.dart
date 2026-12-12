@@ -31,6 +31,7 @@ Map<String, Object?> reportRow(
   String? targetId,
   int openReporters = 1,
   String? preview,
+  Object? reporter = const _Default(),
 }) {
   return {
     'id': id,
@@ -45,6 +46,8 @@ Map<String, Object?> reportRow(
     // 목록 줄에도 오는 칸(서버 D2b) — 대상 계정이 지워진 줄은 서버가 0 을 준다
     'open_reporters': openReporters,
     'preview': preview,
+    // 신고자(서버 #842). 넘기지 않으면 칸이 없는 옛 응답, null 이면 탈퇴 · 지워진 신고자.
+    if (reporter is! _Default) 'reporter': reporter,
   };
 }
 
@@ -53,8 +56,8 @@ class _Default {
 }
 
 /// 같은 대상의 다른 신고 한 줄(서버 other_reports 모양)
-Map<String, Object?> otherReport(String id, {String reason = 'abuse', String status = 'open', String createdAt = '2026-10-18T00:10:00+00:00'}) {
-  return {'id': id, 'target_type': 'message', 'reason': reason, 'status': status, 'created_at': createdAt};
+Map<String, Object?> otherReport(String id, {String reason = 'abuse', String status = 'open', String createdAt = '2026-10-18T00:10:00+00:00', Object? reporter = const _Default()}) {
+  return {'id': id, 'target_type': 'message', 'reason': reason, 'status': status, 'created_at': createdAt, if (reporter is! _Default) 'reporter': reporter};
 }
 
 /// 채팅 앞뒤 한 줄(서버 chat-context 모양)
