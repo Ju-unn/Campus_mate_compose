@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:campus_mate_admin/actions/action_item.dart';
 import 'package:campus_mate_admin/api/list_page.dart';
 import 'package:campus_mate_admin/billing/billing_item.dart';
+import 'package:campus_mate_admin/fortune_messages/fortune_message_item.dart';
 import 'package:campus_mate_admin/graduate/graduate_item.dart';
 import 'package:campus_mate_admin/heart_tasks/heart_task_item.dart';
 import 'package:campus_mate_admin/home/home_item.dart';
@@ -459,6 +460,28 @@ class AdminApi {
     if (body is! Map) return null;
     final detail = body['detail'];
     return detail is String ? detail : null;
+  }
+
+  // 포춘쿠키 쪽지 — 서버 계약은 backend/app/admin/fortune_messages.py. 넣기 · 켜기/끄기만(지우기 · 글 고치기 없음).
+
+  /// 번호 오름차순 전부(꺼진 쪽지 포함, 쪽 나누기 없음)
+  Future<List<FortuneMessage>> listFortuneMessages() {
+    return _read(send('GET', '/admin/fortune-messages'), (body) {
+      if (body case {'items': final List<Object?> rows}) return [for (final row in rows) FortuneMessage.fromJson(row)];
+      throw const FormatException('포춘쿠키 쪽지 목록의 모양이 아니에요');
+    });
+  }
+
+  /// 번호는 보내지 않는다(서버가 주제 칸 안에서 정한다). 주제가 꽉 차면 409 `topic_full`. 응답 본문(id)은 읽지 않는다 —
+  /// [createNotice] 와 같은 이유(만들어졌는데 모양이 틀려 실패로 보이면 다시 눌러 쪽지가 둘 생긴다).
+  Future<void> createFortuneMessage({required FortuneTopic topic, required String headline, required String body}) {
+    final json = {'topic': topic.name, 'headline': headline.trim(), 'body': body.trim()};
+    return _read(send('POST', '/admin/fortune-messages', body: json), (_) {});
+  }
+
+  /// 켜기 · 끄기. 같은 상태를 다시 보내도 200 이라 다시 눌러도 안전하다. 켜진 쪽지가 너무 적으면 끄기는 409 `too_few_active`.
+  Future<void> setFortuneMessageActive(int id, {required bool active}) {
+    return _read(send('PATCH', '/admin/fortune-messages/$id', body: {'active': active}), (_) {});
   }
 }
 

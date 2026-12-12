@@ -24,7 +24,7 @@ void main() {
     return pumpAdminApp(tester, auth: FakeAdminAuth(mfa: aal2), api: FakeStatsServer().api(), initialPath: path, size: size);
   }
 
-  testWidgets('메뉴 순서: 홈 · 인증샷 검수 · 졸업생 · 신고 · 문의 · 공지사항 · 매칭 · 사용자 · 결제 · 미등록 학교 메일 · 서버 상태 · 작업 기록(위에서 아래, pen BQyo6) · 우리 통할까 질문(pen 에 없음, 맨 끝)', (tester) async {
+  testWidgets('메뉴 순서: 홈 · 인증샷 검수 · 졸업생 · 신고 · 문의 · 공지사항 · 매칭 · 사용자 · 결제 · 미등록 학교 메일 · 서버 상태 · 작업 기록(위에서 아래, pen BQyo6) · 포춘쿠키 쪽지 · 우리 통할까 질문(pen 에 없음, 맨 끝)', (tester) async {
     await open(tester, '/');
 
     const order = [
@@ -40,18 +40,24 @@ void main() {
       AdminSection.unknownDomains,
       AdminSection.serverStatus,
       AdminSection.actions,
+      AdminSection.fortuneMessages,
       AdminSection.pairGameQuestions,
     ];
     expect(AdminSection.values, order);
     final ys = [for (final section in order) tester.getTopLeft(find.byKey(ValueKey('nav-${section.name}'))).dy];
     expect(ys, [...ys]..sort());
-    expect([for (final section in order) section.label], ['홈', '인증샷 검수', '졸업생', '신고', '문의', '공지사항', '매칭', '사용자', '결제', '미등록 학교 메일', '서버 상태', '작업 기록', '우리 통할까 질문']);
+    expect([for (final section in order) section.label], ['홈', '인증샷 검수', '졸업생', '신고', '문의', '공지사항', '매칭', '사용자', '결제', '미등록 학교 메일', '서버 상태', '작업 기록', '포춘쿠키 쪽지', '우리 통할까 질문']);
   });
 
-  testWidgets('가장 낮은 창(1280×560)에서도 메뉴 13개가 넘치지 않고, 마지막 메뉴까지 스크롤로 닿는다', (tester) async {
+  testWidgets('가장 낮은 창(1280×560)에서도 메뉴 14개가 넘치지 않고, 마지막 메뉴까지 스크롤로 닿는다', (tester) async {
     await open(tester, '/', size: const Size(1280, 560));
 
     expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.byKey(const ValueKey('nav-fortuneMessages')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-fortuneMessages')));
+    await tester.pumpAndSettle();
+    expect(locationOf(tester), '/fortune-messages');
     await tester.ensureVisible(find.byKey(const ValueKey('nav-pairGameQuestions')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-pairGameQuestions')));
