@@ -8,6 +8,7 @@ import 'package:campus_mate_admin/graduate/graduate_item.dart';
 import 'package:campus_mate_admin/heart_tasks/heart_task_item.dart';
 import 'package:campus_mate_admin/home/home_item.dart';
 import 'package:campus_mate_admin/inquiries/inquiry_item.dart';
+import 'package:campus_mate_admin/leave_reasons/leave_reason_item.dart';
 import 'package:campus_mate_admin/matching/matching_item.dart';
 import 'package:campus_mate_admin/notices/notice_item.dart';
 import 'package:campus_mate_admin/reports/report_item.dart';
@@ -237,6 +238,11 @@ class AdminApi {
       if (body case {'months': final List<Object?> rows}) return [for (final row in rows) MonthlyRevenue.fromJson(row)];
       throw const FormatException('달별 매출의 모양이 아니에요');
     });
+  }
+
+  /// 탈퇴 사유 집계(PR #845). [days] 는 30 · 90(오늘 포함 한국 날짜), null 이면 전체. 경로에 'withdraw' 를 쓰지 않는다.
+  Future<LeaveReasonSummary> leaveReasons({int? days}) {
+    return _read(send('GET', '/admin/leave-reasons', query: days == null ? null : {'days': '$days'}), LeaveReasonSummary.fromJson);
   }
 
   /// 최근 결제(시험 결제 제외), 최근 순 · 쪽당 [pageSize] — 누가 결제했는지. 주문 번호는 오지 않는다.
