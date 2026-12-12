@@ -1,4 +1,5 @@
 import 'package:campus_mate/common/widgets/app_button.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/community/model/data/community_category.dart';
 import 'package:campus_mate/community/model/data/community_item.dart';
 import 'package:campus_mate/community/model/data/poll.dart';
@@ -103,21 +104,7 @@ class _PollComposerScreenState extends ConsumerState<PollComposerScreen> {
     final error = state.error;
     return Scaffold(
       // pen 앱바(손으로 그린 프레임): 56, 안쪽 [0,8] · 간격 4, 뒤로 48(arrow-left 22), 제목 x60 20/700.
-      appBar: AppBar(
-        leadingWidth: 56,
-        titleSpacing: AppSpacing.xxs,
-        leading: Navigator.of(context).canPop()
-            ? Padding(
-                padding: const EdgeInsets.only(left: AppSpacing.xs),
-                child: IconButton(
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(AppIcons.arrowLeft, size: 22, color: AppColors.ink),
-                ),
-              )
-            : null,
-        title: Text(isPoll ? l10n.communityComposerTitle : l10n.communityComposerPostTitle, style: AppTypography.navTitle),
-      ),
+      appBar: EditAppBar.nav(title: isPoll ? l10n.communityComposerTitle : l10n.communityComposerPostTitle),
       body: SafeArea(
         // pen Body: 세로 간격 20, 안쪽 16. 버튼도 본문 흐름 안에 있다(화면 아래 고정 아님).
         child: ListView(

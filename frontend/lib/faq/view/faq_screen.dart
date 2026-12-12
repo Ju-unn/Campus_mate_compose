@@ -1,3 +1,4 @@
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/common/widgets/empty_notice.dart';
 import 'package:campus_mate/common/widgets/icon_3d.dart';
 import 'package:campus_mate/core/l10n/l10n_context.dart';
@@ -26,19 +27,11 @@ class FaqScreen extends ConsumerWidget {
     final ui = ref.watch(faqViewModelProvider);
     final vm = ref.read(faqViewModelProvider.notifier);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(context.l10n.faqScreenTitle, style: AppTypography.navTitle.copyWith(color: AppColors.ink)),
+      // pen `OX1DW`: 뒤로 48(`xCEi8`, 왼쪽 8) + 간격 4 → 제목 x60.
+      appBar: EditAppBar.nav(
+        title: context.l10n.faqScreenTitle,
+        onBack: () => Navigator.of(context).maybePop(),
         centerTitle: false,
-        // pen `OX1DW`: 뒤로 48(`xCEi8`, 왼쪽 8) + 간격 4 → 제목 x60.
-        leadingWidth: 56,
-        titleSpacing: 4,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: AppSpacing.xs),
-          child: IconButton(
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(AppIcons.arrowLeft, size: 22, color: AppColors.ink),
-          ),
-        ),
       ),
       body: SafeArea(
         child: switch (faq.value) {
