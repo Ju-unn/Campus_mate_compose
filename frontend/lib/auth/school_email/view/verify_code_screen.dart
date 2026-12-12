@@ -4,6 +4,7 @@ import 'package:campus_mate/auth/school_email/viewmodel/verify_code_view_model.d
 import 'package:campus_mate/chat/view/chat_time.dart';
 import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/common/widgets/app_button.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/common/widgets/icon_3d.dart';
 import 'package:campus_mate/common/widgets/muted_text_button.dart';
 import 'package:campus_mate/core/back_exit/back_exit_scope.dart';
@@ -62,7 +63,7 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
     return BackExitScope(
       onBack: _backToEmail,
       child: Scaffold(
-        appBar: _BackAppBar(onBack: _canGoBack(state) ? _backToEmail : null),
+        appBar: EditAppBar(onBack: _backToEmail, backEnabled: _canGoBack(state)),
         body: SafeArea(
           // 보통 글자에선 확인 버튼이 아래에 붙고, 글자를 키워 넘치면 같이 스크롤된다(DESIGN §11.2, 시작 화면과 같은 방식).
           child: CustomScrollView(
@@ -206,39 +207,6 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
       ],
       MutedTextButton(label: context.l10n.authVerifyAnotherEmail, onPressed: _backToEmail),
     ];
-  }
-}
-
-/// 03 앱바(pen AppBar · Sub `KH1hX`, 제목 없음): 높이 56 · 왼쪽 여백 12 · 뒤로 48×48(arrow-left 22 ink).
-/// [onBack] 이 null 이면 화살표가 꺼진다(확인 중 · 돌아가는 중).
-class _BackAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const _BackAppBar({required this.onBack});
-
-  final VoidCallback? onBack;
-
-  @override
-  Size get preferredSize => const Size.fromHeight(56);
-
-  @override
-  Widget build(BuildContext context) {
-    return AppBar(
-      toolbarHeight: 56,
-      backgroundColor: AppColors.canvas,
-      automaticallyImplyLeading: false,
-      leadingWidth: AppSpacing.sm + 48,
-      leading: Padding(
-        padding: const EdgeInsets.only(left: AppSpacing.sm),
-        // leading 자리는 높이 56 을 꽉 채운다 — 가운데에 두어야 누름 칸이 pen 대로 48×48 이다.
-        child: Center(
-          child: IconButton(
-            tooltip: context.l10n.commonBack,
-            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-            onPressed: onBack,
-            icon: const Icon(AppIcons.arrowLeft, size: 22, color: AppColors.ink),
-          ),
-        ),
-      ),
-    );
   }
 }
 

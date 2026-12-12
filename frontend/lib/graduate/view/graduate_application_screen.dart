@@ -1,6 +1,7 @@
 import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/common/support_email.dart';
 import 'package:campus_mate/common/widgets/app_button.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/common/widgets/labeled_field.dart';
 import 'package:campus_mate/consent/view/consent_row.dart';
 import 'package:campus_mate/core/back_exit/back_exit_scope.dart';
@@ -14,7 +15,6 @@ import 'package:campus_mate/graduate/view/gate_toast.dart';
 import 'package:campus_mate/graduate/view/graduate_photo_slot.dart';
 import 'package:campus_mate/graduate/view/graduate_reject_alert.dart';
 import 'package:campus_mate/graduate/view/method_back.dart';
-import 'package:campus_mate/graduate/view/method_back_app_bar.dart';
 import 'package:campus_mate/graduate/viewmodel/graduate_application_ui_state.dart';
 import 'package:campus_mate/graduate/viewmodel/graduate_application_view_model.dart';
 import 'package:campus_mate/graduate/viewmodel/method_back_view_model.dart';
@@ -60,7 +60,7 @@ class GraduateApplicationScreen extends ConsumerWidget {
     return BackExitScope(
       onBack: goBack,
       child: Scaffold(
-        appBar: MethodBackAppBar(onBack: goBack),
+        appBar: EditAppBar(onBack: goBack),
         body: SafeArea(
           child: SingleChildScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
