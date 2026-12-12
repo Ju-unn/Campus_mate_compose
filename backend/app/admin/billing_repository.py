@@ -1,7 +1,10 @@
 """관리자 결제 조회(설계 10-18 §8-5 · §8-4b)의 DB 호출. 전부 읽기만 한다 — 결제 쓰기는 기존 DB 함수 둘(grant_store_purchase ·
 refund_store_purchase)뿐이다(backend/app/billing/repository.py)."""
+from datetime import datetime
+
 from app.admin.paging import Page
 from app.admin.repository import AdminRepository
+from app.core.postgrest import read_all_pages
 
 # 토큰 해시는 일부러 고르지 않는다(화면에 필요 없다). 구매자는 닉네임까지만.
 _RECENT_SELECT = ("id,store,product_id,status,is_test,heart_amount,bonus_hearts,clawed_back_hearts,"
@@ -23,6 +26,14 @@ class AdminBillingRepository(AdminRepository):
         return await self._rows("purchases", {
             "select": _ORDER_SELECT, "store_order_id": f"eq.{order}", "order": "purchased_at.desc", "limit": str(limit),
         })
+
+    async def real_purchases_since(self, since: datetime) -> list[dict]:
+        """시험 결제를 뺀 구매의 store · status · price_krw · purchased_at 을 since 부터 전부(달별 매출).
+        PostgREST max_rows 에 잘리지 않게 공용 read_all_pages(id keyset)로 끝까지 읽는다. 구매자 · 주문 번호 · 토큰 해시는 고르지 않는다."""
+        return await read_all_pages(lambda page: self._rows("purchases", {
+            "select": "id,store,status,price_krw,purchased_at", "is_test": "eq.false",
+            "purchased_at": f"gte.{since.isoformat()}", **page,
+        }), "id")
 
     async def billing_daily(self, days: int) -> list[dict]:
         """한국 시간 하루 단위 [{day, revenue_krw, order_count, refunded_krw}] 오래된 순, 정확히 days 줄(DB 함수 admin_billing_daily)."""
