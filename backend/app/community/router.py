@@ -134,9 +134,8 @@ class PollRequest(BaseModel):
     question: body_text(QUESTION_MAX_LENGTH)
     option_a_label: SafeLine = Field(default="찬성", min_length=1, max_length=OPTION_MAX_LENGTH)
     option_b_label: SafeLine = Field(default="반대", min_length=1, max_length=OPTION_MAX_LENGTH)
-    # 할 일 19 에 더한 선택 칸. 1.0.6 은 이 칸을 모른다 — 없으면 자유(free), 세 값 밖이면 422.
-    # compat(1.0.6): category 없으면 free — MIN_APP_VERSION 1.0.7 뒤 삭제(기본값을 빼 필수 칸으로)
-    category: Category = "free"
+    # 할 일 19 카테고리. 게시물과 같이 필수 — 없거나 세 값 밖이면 422.
+    category: Category
 
     @field_validator("option_a_label", "option_b_label")
     @classmethod

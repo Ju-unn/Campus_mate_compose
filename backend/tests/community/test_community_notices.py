@@ -239,15 +239,15 @@ def test_post_request_with_an_extra_field_is_422(extra):
 @pytest.mark.parametrize("extra", [{"kind": "notice"}, {"title": "제목"}, {"image_path": "x.jpg"}])
 def test_poll_request_with_an_extra_field_is_422(extra):
     response = _wire(_routes(create_community_item=httpx.Response(200, json=NOTICE_ID))).post(
-        "/community/polls", json={"question": "질문", **extra}, headers=AUTH_HEADERS)
+        "/community/polls", json={"question": "질문", "category": "free", **extra}, headers=AUTH_HEADERS)
 
     assert response.status_code == 422
 
 
-def test_the_1_0_6_poll_request_shape_still_passes():
-    # 1.0.6 앱은 question · option_a_label · option_b_label 셋만 보낸다 — extra 금지가 옛 앱을 막지 않는다.
+def test_the_app_poll_request_shape_still_passes():
+    # 앱(1.0.7~)은 question · option_a_label · option_b_label · category 넷을 보낸다 — extra 금지가 앱을 막지 않는다.
     response = _wire(_routes(create_community_item=httpx.Response(200, json=NOTICE_ID))).post(
-        "/community/polls", json={"question": "질문", "option_a_label": "찬성", "option_b_label": "반대"},
+        "/community/polls", json={"question": "질문", "option_a_label": "찬성", "option_b_label": "반대", "category": "free"},
         headers=AUTH_HEADERS)
 
     assert response.status_code == 201
