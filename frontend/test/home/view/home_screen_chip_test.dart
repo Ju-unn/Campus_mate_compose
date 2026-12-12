@@ -14,6 +14,7 @@ import 'package:campus_mate/matching/model/repository/card_repository_provider.d
 import 'package:campus_mate/me/model/repository/me_repository_provider.dart';
 import 'package:campus_mate/me/model/data/my_profile.dart';
 import 'package:campus_mate/notifications/model/repository/notifications_repository_provider.dart';
+import 'package:campus_mate/fortune/model/repository/fortune_repository_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,6 +26,7 @@ import '../../matching/model/repository/fake_card_repository.dart';
 import '../../me/model/repository/fake_me_repository.dart';
 import '../model/repository/fake_home_repository.dart';
 import '../../notifications/model/repository/fake_notifications_repository.dart';
+import '../../fortune/model/repository/fake_fortune_repository.dart';
 
 /// 홈 앱바의 하트 잔액 칩 — pen `Trailing`(홈 6곳: `k13Z5C` · `rCKcm` · `l1120` · `fATGt` · `U9fmK` · `BZ9WY`) = 칩(`sysyz` 인스턴스, "+" 켬, 높이 44) · gap 4 · 종.
 /// 앱바는 학교가 열린 홈에서 같은 한 줄이다 — 요약 읽는 중 · 보통 · 숫자 0 빈 판 · 완성도 100 에서 자리가 같은지 본다.
@@ -52,11 +54,9 @@ Object? storeExtra;
 
 void main() {
   const summary = HomeSummary(
-    deliveredCards: 10,
     signups: 20,
-    conversationsStarted: 30,
+    matches: 30,
     reviewRating: 4.6,
-    reviewCount: 57,
     campuses: ['가람대'],
     profileCompletionPercent: 40,
   );
@@ -82,6 +82,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         homeRepositoryProvider.overrideWithValue(FakeHomeRepository(Success(data))),
+        fortuneRepositoryProvider.overrideWithValue(FakeFortuneRepository()),
         notificationsRepositoryProvider.overrideWithValue(FakeNotificationsRepository()),
         meRepositoryProvider.overrideWithValue(me),
         cardRepositoryProvider.overrideWithValue(FakeCardRepository()),
@@ -115,13 +116,11 @@ void main() {
   final band = find.descendant(of: chip, matching: find.byType(Material)).first;
   final bell = find.byType(NotifyIconButton);
 
-  HomeSummary withSummary({int? percent, int? delivered, int? signups, int? conversations, CohortWait? cohort}) =>
+  HomeSummary withSummary({int? percent, int? signups, int? matches, double? rating, CohortWait? cohort}) =>
       HomeSummary(
-        deliveredCards: delivered ?? summary.deliveredCards,
         signups: signups ?? summary.signups,
-        conversationsStarted: conversations ?? summary.conversationsStarted,
-        reviewRating: summary.reviewRating,
-        reviewCount: summary.reviewCount,
+        matches: matches ?? summary.matches,
+        reviewRating: rating ?? summary.reviewRating,
         campuses: summary.campuses,
         profileCompletionPercent: percent ?? summary.profileCompletionPercent,
         cohort: cohort,
@@ -169,7 +168,7 @@ void main() {
   group('6개 홈 상태에서 같은 자리', () {
     final states = <String, HomeSummary>{
       '보통': summary,
-      '숫자가 모두 0 인 빈 판': withSummary(delivered: 0, signups: 0, conversations: 0),
+      '숫자가 모두 0 인 빈 판': withSummary(signups: 0, matches: 0, rating: 0),
       '완성도 100(카드 숨김)': withSummary(percent: 100),
     };
 

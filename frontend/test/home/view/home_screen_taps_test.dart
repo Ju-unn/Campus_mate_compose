@@ -17,6 +17,7 @@ import 'package:campus_mate/l10n/app_localizations_ko.dart';
 import 'package:campus_mate/matching/model/repository/card_repository_provider.dart';
 import 'package:campus_mate/me/model/repository/me_repository_provider.dart';
 import 'package:campus_mate/notifications/model/repository/notifications_repository_provider.dart';
+import 'package:campus_mate/fortune/model/repository/fortune_repository_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,15 +29,14 @@ import '../../matching/model/repository/fake_card_repository.dart';
 import '../../me/model/repository/fake_me_repository.dart';
 import '../model/repository/fake_home_repository.dart';
 import '../../notifications/model/repository/fake_notifications_repository.dart';
+import '../../fortune/model/repository/fake_fortune_repository.dart';
 
-/// 홈의 누를 곳 — 링크 칸 인스타그램 · 문의하기(시안 A `TdmIQ`, 11-16), 리뷰 띠 "리뷰 남기기"(→ 기기 스토어), 프로필 완성도 카드(→ 프로필 편집 허브).
+/// 홈의 누를 곳 — 링크 칸 인스타그램 · 문의하기(시안 A `TdmIQ`, 11-16), 숫자 줄 리뷰 칸(→ 기기 스토어, 12-12 pen `hUfzV`), 프로필 완성도 카드(→ 프로필 편집 허브).
 void main() {
   const summary = HomeSummary(
-    deliveredCards: 10,
     signups: 20,
-    conversationsStarted: 30,
+    matches: 30,
     reviewRating: 4.6,
-    reviewCount: 57,
     campuses: ['가람대'],
     profileCompletionPercent: 40,
   );
@@ -59,6 +59,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         homeRepositoryProvider.overrideWithValue(home),
+        fortuneRepositoryProvider.overrideWithValue(FakeFortuneRepository()),
         notificationsRepositoryProvider.overrideWithValue(FakeNotificationsRepository()),
         meRepositoryProvider.overrideWithValue(FakeMeRepository(const FailureResult(NetworkFailure()))),
         cardRepositoryProvider.overrideWithValue(FakeCardRepository()),
@@ -169,10 +170,11 @@ void main() {
     });
   });
 
-  // 리뷰 띠(2026-11-15 사용자 「안드로이드 , appstore 주소 다른거 알지?」) — 기기별 스토어 상세(store_listing.dart)를 강제 업데이트와 같은 길로 연다.
-  group('리뷰 띠 "리뷰 남기기"', () {
+  // 리뷰 칸(12-12 pen `hUfzV` — 옛 리뷰 띠 "리뷰 남기기" 자리, 2026-11-15 사용자 「안드로이드 , appstore 주소 다른거 알지?」) —
+  // 기기별 스토어 상세(store_listing.dart)를 강제 업데이트와 같은 길로 연다. 아이폰은 리뷰 쓰기 창.
+  group('리뷰 칸', () {
     Future<void> toStrip(WidgetTester tester) async {
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+      await tester.ensureVisible(find.byKey(homeStatReviewKey));
       await tester.pump(const Duration(seconds: 1));
     }
 
@@ -184,7 +186,7 @@ void main() {
         final opened = await pump(tester, store: StoreListing(platform));
         await toStrip(tester);
 
-        await tester.tap(find.text('리뷰 남기기'));
+        await tester.tap(find.byKey(homeStatReviewKey));
         await tester.pump();
 
         expect(opened, [Uri.parse(url)]);
@@ -197,7 +199,7 @@ void main() {
         await pump(tester, opens: false, throws: throws, store: const StoreListing(TargetPlatform.android));
         await toStrip(tester);
 
-        await tester.tap(find.text('리뷰 남기기'));
+        await tester.tap(find.byKey(homeStatReviewKey));
         await tester.pump();
 
         expect(find.text(failureText(AppLocalizationsKo(), const UnknownFailure())), findsOneWidget);
@@ -209,9 +211,12 @@ void main() {
   // 10-15 에 잠깐 뺐다가 사용자 요청으로 되살린 완성도 카드(pen `xEpOD`) — 참여 대학 칩 아래.
   group('프로필 완성도 카드', () {
     // 884 화면에서는 카드가 유리 내비 아래에 있을 수 있다 — 알약 위로 꺼낸다.
+    // 포춘쿠키 카드(12-12)로 목록이 길어져, 한 번 끌면 아래 블록이 아직 안 지어진 채 끝이 짧게 잡혀 덜 올라간다 — 두 번 끈다.
     Future<void> bringNudgeUp(WidgetTester tester) async {
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
-      await tester.pump(const Duration(seconds: 1));
+      for (var i = 0; i < 2; i++) {
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+        await tester.pump(const Duration(seconds: 1));
+      }
     }
 
     testWidgets('글자를 눌러도 프로필 편집 허브로 간다', (tester) async {

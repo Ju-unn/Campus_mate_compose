@@ -4,11 +4,9 @@ import 'package:campus_mate/home/model/data/profile_completion_item.dart';
 /// 09b 메인(pen `k13Z5C`)이 그리는 값 한 벌. hero-today 문구는 고정이라 여기에 없다. 레일 사람 칸은 따로 받는다(`HomePeople`).
 class HomeSummary {
   const HomeSummary({
-    required this.deliveredCards,
     required this.signups,
-    required this.conversationsStarted,
+    required this.matches,
     required this.reviewRating,
-    required this.reviewCount,
     required this.campuses,
     required this.profileCompletionPercent,
     this.profileCompletionMissing = const [],
@@ -16,15 +14,13 @@ class HomeSummary {
     this.banners = const [],
   });
 
-  /// stat-panel 세 칸
-  final int deliveredCards;
+  /// 숫자 줄(pen `jsmAa`, 12-12) 가입자 수 · 매칭 성립 쌍. 0 이면 그 칸을 숨긴다.
   final int signups;
-  final int conversationsStarted;
+  final int matches;
 
-  /// review-strip — 내 기기 스토어의 실제 별점 · 평가 수. 평가 수 null 은 그 스토어가 수를 주지 않는다는 뜻(안드로이드),
-  /// 0 이면 평가가 없거나 못 읽었다(띠는 "CampusMate 가 마음에 드셨나요?" 상태).
+  /// 숫자 줄 리뷰 칸 — 내 기기 스토어의 실제 별점. 0 이면 평가가 없거나 못 읽었다(리뷰 칸을 숨긴다).
+  /// 서버가 함께 주는 평가 수(`count`)는 리뷰 띠가 빠진 12-12 부터 읽지 않는다.
   final double reviewRating;
-  final int? reviewCount;
 
   /// campus-strip
   final List<String> campuses;

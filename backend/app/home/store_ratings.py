@@ -1,4 +1,4 @@
-"""홈 리뷰 띠의 실제 스토어 별점(2026-11-16 사용자 결정 — 실제 스토어 값만, 손으로 넣는 숫자 없음, 못 읽으면 0명 상태).
+"""홈 숫자 줄 리뷰 칸의 실제 스토어 별점(2026-11-16 사용자 결정 — 실제 스토어 값만, 손으로 넣는 숫자 없음, 못 읽으면 0명 상태).
 
 - 아이폰: 애플 공개 조회(`itunes.apple.com/lookup`)의 `averageUserRating` · `userRatingCount`. 인증 없음.
 - 안드로이드: 플레이 콘솔이 Cloud Storage 에 쌓는 별점 보고서 CSV(UTF-16)의 마지막 빈 칸 아닌 `Total Average Rating`.
