@@ -1733,8 +1733,8 @@ INFO 를 켠 로거는 핸들러를 직접 달아서 같은 로거의 WARNING �
 | `GET /community/items/{id}` | `{item}`. 없음 · 가려짐 · 떠난 글쓴이 404 "글을 찾을 수 없어요" |
 | `POST /community/posts` | `{category, body}` → 201 `{id}`. 본문 여러 줄 · 앞뒤 공백 자름 · 1~500자 · 보이는 글자 필수 · 널 · 제어 · 글 방향 문자 거절. 카테고리 세 값만(그 밖 · 없음 422). 하루 10개는 **투표 + 게시물 합산** — 넘으면 429 "오늘은 글을 더 올릴 수 없어요" |
 | `DELETE /community/items/{id}` · `GET` · `POST /community/items/{id}/comments` | 옛 `/community/polls/…` 와 같은 처리 함수. 없음 404 문구만 "글을 찾을 수 없어요", 댓글 푸시 제목은 투표 · 게시물 모두 "내 글에 새 댓글이 달렸어요" |
-| 옛 `GET /community/polls` · `/community/polls/{id}` | 투표만, 응답 모양 그대로(1.0.6) |
-| 옛 `POST /community/polls` | `category` **선택 칸**을 더했다 — 없으면 `free`, 세 값 밖이면 422. 하루 한도는 게시물과 합산되고 문구는 "오늘은 글을 더 올릴 수 없어요"(11-24 사용자 허락으로 바꿈, 새 서버 전에는 옛 문구 "오늘은 질문을 더 올릴 수 없어요"). 옛 `/community/polls/…` 의 404 · 푸시 제목도 그대로 |
+| 옛 `GET /community/polls` · `/community/polls/{id}` | ~~투표만, 응답 모양 그대로(1.0.6)~~ — **삭제됨(이 PR, 브랜치 `chore/remove-compat-1-0-6`)**: 옛 피드 · 옛 상세 · `DELETE /community/polls/{id}` · `GET` · `POST /community/polls/{id}/comments` 를 지웠다(404, 옛 피드 `GET /community/polls` 는 405). 남는 옛 이름 길은 `POST /community/polls`(투표 올리기) · `POST /community/polls/{id}/votes` 둘이다 |
+| 옛 `POST /community/polls` | `category` 필수(없음 · 세 값 밖 422, 12-12 1.0.6 호환 삭제로 필수가 됐다). 하루 한도는 게시물과 합산되고 문구는 "오늘은 글을 더 올릴 수 없어요"(11-24 사용자 허락으로 바꿈, 새 서버 전에는 옛 문구 "오늘은 질문을 더 올릴 수 없어요"). 옛 `/community/polls/…` 피드 · 상세 · 삭제 · 댓글 길과 옛 푸시 제목은 삭제됐다(`POLL_NOT_FOUND` 는 `/votes` 에만 남음) |
 | 신고 `POST /reports` | `target_type` 은 게시물도 `poll`. 게시물이면 스냅샷에 `kind` · `category` 가 더해지고 선택지는 null(관리자 웹은 "—" 로 그린다) |
 
 ## 1.0.7 거절 되돌리기 — 거절한 카드 다시 신청 · 받은 신청 거절 되돌리기 (할 일 #20, 브랜치 `feat/card-reapply`) — **아직 merge 전 · 운영 DB 미적용 · 서버 미배포** (PR #796)
@@ -1799,7 +1799,7 @@ DB 칸 · 제약은 1/3 DB PR(#789, `messages.client_id` + `messages_client_id_u
 | 방송 · 푸시 | 겹친 재전송은 Realtime 방송 · 상대 푸시를 **다시 하지 않는다**(첫 요청이 이미 했다) |
 | 겹침 확인 순서 | 겹침 확인은 닫힘 · 나감 검사보다 먼저(참여자 확인 뒤). 남의 방은 줄을 읽기 전에 404, 닫힌 · 나간 방(상대 나감 포함)에서 같은 `client_id` 줄이 있으면 201 + 처음 줄, 없으면(새 글 · `client_id` 없는 옛 앱) 지금처럼 409. 열린 방은 미리 조회하지 않고 위 `on_conflict` 로 같은 결과를 낸다(정상 전송 호출 수 그대로) |
 | 순서 | **DB → 서버 → 앱.** DB 보다 서버가 먼저 나가면 `client_id` 가 실린 요청이 500 이다(칸 · 제약 없음) — 앱 1.0.7 전에는 보내는 앱이 없다 |
-| 옛 앱 | 1.0.6 이하는 `client_id` 없이 보내고 지금과 똑같이 저장 · 방송 · 푸시된다. compat 표식 `backend/app/chat/router.py`(`MessageRequest.client_id`) · `backend/app/chat/repository.py`(`insert_message`): `# compat(1.0.6): client_id 없는 채팅 전송 — MIN_APP_VERSION 1.0.7 뒤 삭제` |
+| 옛 앱 | ~~1.0.6 이하는 `client_id` 없이 보내고 지금과 똑같이 저장 · 방송 · 푸시된다(compat(1.0.6) 표식)~~ — **삭제됨(이 PR, 브랜치 `chore/remove-compat-1-0-6`)**: `MessageRequest.client_id` 는 필수라 없으면 422. `insert_message` 의 `client_id` 없는 갈래는 시스템 줄(`left` · `trust_accept`)만 쓴다 |
 | 시험 | `backend/tests/chat/test_chat_repository.py` · `test_chat_router.py` (겹침 · 되읽기 · 방송 · 푸시 한 번 · 1.0.6 응답 모양) |
 
 ## 3c 학번 2자리 — `POST /school-info` 를 `/me/profile` 학번 칸과 같은 규칙으로 (할 일 #9 A-2, 브랜치 `feat/school-info-student-number-two-digits`) (PR #806) — **서버 미배포 · 앞선 조건 충족(1.0.7 두 스토어 공개 · `MIN_APP_VERSION=1.0.7`)**
@@ -1823,7 +1823,7 @@ DB 칸 · 제약은 1/3 DB PR(#789, `messages.client_id` + `messages_client_id_u
 | 요청 | `POST /school-info`(3c) 몸통에 `academic_status` **선택** 칸 — 없으면 칸을 쓰지 않는다(옛 앱), null · 세 값 밖은 422. `PATCH /me/profile`(15-6) 에 같은 칸 — null 명시 · 세 값 밖은 422("안 고름" 으로 되돌리는 길 없음) |
 | 응답 | `GET /me/profile` 과 카드 계열 프로필(오늘의 카드 · 10b · 받은 신청 · 보낸 신청 · 거절한 카드 `GET /cards/rejected` · 내 카드 미리보기 · 매칭 상대 프로필 `GET /profiles/{id}` — 모두 같은 `_card_profile`)에 `academic_status`(null 가능). 숨는 상대(차단 · 지인 차단 · 정지 · 탈퇴 · 자동 숨김)는 지금처럼 프로필이 통째로 안 나간다 |
 | 순서 | **DB → 서버 순서 필수.** 서버가 먼저 나가면 카드 · 내 프로필 select 의 `academic_status` 가 칸 없음으로 **읽기 실패**한다 |
-| 옛 앱 | 1.0.6 은 칸을 안 보내고(null 그대로 → "학교 인증") 응답의 새 키는 무시한다. compat 표식 `backend/app/student_verification/schemas.py`(`SchoolInfoRequest.academic_status`): `# compat(1.0.6): 옛 앱은 신분을 안 보냄 … — MIN_APP_VERSION 1.0.7 뒤 삭제하고 필수로` |
+| 옛 앱 | ~~1.0.6 은 칸을 안 보내고(null 그대로 → "학교 인증") 응답의 새 키는 무시한다(compat(1.0.6) 표식)~~ — **삭제됨(이 PR, 브랜치 `chore/remove-compat-1-0-6`)**: `SchoolInfoRequest.academic_status` 는 필수라 없으면 422. 응답 키는 그대로다 |
 | 시험 | `supabase/tests/profiles_academic_status_test.sql` · `backend/tests/student_verification/test_router.py` · `tests/me/test_me_profile*.py` · `tests/cards/test_cards_router.py` · `test_cards_hidden.py` |
 
 ## 닉네임 금지어 안내 — 확인 reason · 저장 code (1.0.7 #2, 브랜치 `feat/nickname-not-allowed`) — **아직 merge 전 · 서버 미배포**
