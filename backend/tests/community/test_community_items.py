@@ -1,6 +1,7 @@
 """할 일 19 게시물 + 카테고리(설계 docs/superpowers/specs/2026-11-24-community-posts-design.md).
 
-새 길(/community/feed · /community/items · /community/posts)과, 1.0.6 앱이 부르는 옛 길(/community/polls)의 모양을 함께 못박는다.
+새 길(/community/feed · /community/items · /community/posts)과 투표 올리기(POST /community/polls)를 못박는다.
+1.0.6 옛 길(옛 피드 · 옛 상세 · /community/polls/{id} 삭제 · 댓글)은 지웠다(MIN_APP_VERSION 1.0.7).
 가짜 · 목 틀은 test_community_polls.py 와 같다."""
 import json
 from collections.abc import Callable
@@ -38,16 +39,6 @@ def _feed_row(**overrides) -> dict:
 def _post_row(**overrides) -> dict:
     return _feed_row(kind="post", category="love", text="오늘 고백했어요", option_a_label=None, option_b_label=None,
                      a_count=0, b_count=0, **overrides)
-
-
-def _poll_row(**overrides) -> dict:
-    """poll_feed(옛 길)가 돌려주는 한 줄 — 1.0.6 앱이 받는 열 칸."""
-    row = {
-        "id": ITEM_ID, "question": "첫 데이트 더치페이", "option_a_label": "찬성", "option_b_label": "반대",
-        "created_at": "2026-09-27T05:00:00+00:00", "a_count": 5, "b_count": 3, "my_choice": None, "is_mine": False,
-        "comment_count": 4,
-    }
-    return {**row, **overrides}
 
 
 @pytest.fixture(autouse=True)
@@ -107,69 +98,56 @@ def _routes(**responses: httpx.Response) -> Callable[[httpx.Request], httpx.Resp
     return handler
 
 
-# 옛 길(1.0.6) — 응답 모양 고정 ----------------------------------------------------------
+# 1.0.6 옛 길 삭제 — 지금 스토어 앱(1.0.7 · 1.0.8)은 부르지 않는다 ------------------------------
 
-def test_old_feed_keeps_the_1_0_6_shape_and_types():
-    # 1.0.6 앱이 읽는 모양. 칸이 빠지거나 타입이 바뀌면 지금 스토어 앱이 깨진다(보안 기준 19-5).
-    # DB 가 kind · category · author_id 를 실수로 줘도 옛 응답에는 실리지 않는다.
-    rows = [_poll_row(my_choice="a", is_mine=True, kind="poll", category="love", author_id=AUTHOR_ID)]
+@pytest.mark.parametrize(("method", "path", "status"), [
+    ("GET", "/community/polls", 405),  # POST(투표 올리기)는 남아 있어 길은 있고 GET 만 없다
+    ("GET", f"/community/polls/{ITEM_ID}", 404),
+    ("DELETE", f"/community/polls/{ITEM_ID}", 404),
+    ("GET", f"/community/polls/{ITEM_ID}/comments", 404),
+    ("POST", f"/community/polls/{ITEM_ID}/comments", 404),
+], ids=["옛 피드", "옛 상세", "옛 삭제", "옛 댓글 목록", "옛 댓글 쓰기"])
+def test_the_1_0_6_routes_are_gone_without_touching_the_db(method, path, status):
     seen: list[httpx.Request] = []
-    response = _wire(_routes(poll_feed=httpx.Response(200, json=rows)), seen).get(
-        "/community/polls", headers=AUTH_HEADERS)
-
-    assert response.status_code == 200
-    body = response.json()
-    assert set(body) == {"polls", "has_more"}
-    assert isinstance(body["has_more"], bool)
-    (poll,) = body["polls"]
-    assert {key: type(value) for key, value in poll.items()} == {
-        "id": str, "question": str, "option_a_label": str, "option_b_label": str, "created_at": str,
-        "a_count": int, "b_count": int, "my_choice": str, "is_mine": bool, "comment_count": int,
-    }
-    # 옛 길은 투표만 거르는 poll_feed 를 그대로 부른다.
-    assert seen[0].url.path.endswith("/rpc/poll_feed")
+    handler = _routes(poll_feed=httpx.Response(200, json=[]), poll_comments_page=httpx.Response(200, json=[]),
+                      delete=httpx.Response(200, json=[{"id": ITEM_ID}]))
+    response = _wire(handler, seen).request(method, path, json={"body": "댓글"} if method == "POST" else None,
+                                            headers=AUTH_HEADERS)
+    assert response.status_code == status
+    assert seen == []
 
 
-def test_old_detail_keeps_the_1_0_6_shape():
-    response = _wire(_routes(poll_feed=httpx.Response(200, json=[_poll_row(kind="poll", category="free")]))).get(
-        f"/community/polls/{ITEM_ID}", headers=AUTH_HEADERS)
-    assert set(response.json()) == {"poll"}
-    assert set(response.json()["poll"]) == {"id", "question", "option_a_label", "option_b_label", "created_at",
-                                            "a_count", "b_count", "my_choice", "is_mine", "comment_count"}
+# 투표 올리기(POST /community/polls) ------------------------------------------------------
 
-
-def test_old_create_without_category_is_a_free_poll():
-    # 1.0.6 앱은 category 를 모른다 — 자유 게시판 투표로 들어간다(보안 기준 19-5).
+def test_create_poll_without_category_is_422_before_db():
+    # 1.0.6 만 category 를 빼고 보냈다 — 이제 필수 칸이다(게시물 POST /community/posts 와 같다).
     seen: list[httpx.Request] = []
     response = _wire(_routes(create_community_item=httpx.Response(200, json=ITEM_ID)), seen).post(
-        "/community/polls", json={"question": "  짜장 vs 짬뽕  "}, headers=AUTH_HEADERS)
-    assert response.status_code == 201
-    assert response.json() == {"id": ITEM_ID}
-    assert json.loads(seen[0].content) == {
-        "p_author": PROFILE_ID, "p_kind": "poll", "p_category": "free", "p_text": "짜장 vs 짬뽕",
-        "p_option_a": "찬성", "p_option_b": "반대"}
+        "/community/polls", json={"question": "짜장 vs 짬뽕"}, headers=AUTH_HEADERS)
+    assert response.status_code == 422
+    assert seen == []
 
 
-def test_old_create_measures_the_question_after_trimming_like_posts_and_comments():
+def test_create_poll_measures_the_question_after_trimming_like_posts_and_comments():
     # 투표 질문 · 게시물 본문 · 댓글은 같은 본문 검사(core/text.py body_text)를 길이만 달리해 쓴다 — 앞뒤 공백을 깎은 뒤 잰다.
     seen: list[httpx.Request] = []
     response = _wire(_routes(create_community_item=httpx.Response(200, json=ITEM_ID)), seen).post(
-        "/community/polls", json={"question": "  " + "가" * 400 + "\n"}, headers=AUTH_HEADERS)
+        "/community/polls", json={"question": "  " + "가" * 400 + "\n", "category": "free"}, headers=AUTH_HEADERS)
     assert response.status_code == 201
     assert json.loads(seen[0].content)["p_text"] == "가" * 400
 
 
 @pytest.mark.parametrize("question", ["​​", "널\x00", "방향‮"], ids=["0폭만", "널", "방향"])
-def test_old_create_keeps_rejecting_bad_questions(question):
+def test_create_poll_keeps_rejecting_bad_questions(question):
     seen: list[httpx.Request] = []
     response = _wire(_routes(create_community_item=httpx.Response(200, json=ITEM_ID)), seen).post(
-        "/community/polls", json={"question": question}, headers=AUTH_HEADERS)
+        "/community/polls", json={"question": question, "category": "free"}, headers=AUTH_HEADERS)
     assert response.status_code == 422
     assert seen == []
 
 
 @pytest.mark.parametrize("category", ["free", "career", "love"])
-def test_old_create_passes_a_chosen_category(category):
+def test_create_poll_passes_a_chosen_category(category):
     seen: list[httpx.Request] = []
     _wire(_routes(create_community_item=httpx.Response(200, json=ITEM_ID)), seen).post(
         "/community/polls", json={"question": "질문", "category": category}, headers=AUTH_HEADERS)
@@ -177,7 +155,7 @@ def test_old_create_passes_a_chosen_category(category):
 
 
 @pytest.mark.parametrize("category", ["hot", "FREE", "", None])
-def test_old_create_rejects_an_unknown_category_before_db(category):
+def test_create_poll_rejects_an_unknown_category_before_db(category):
     seen: list[httpx.Request] = []
     response = _wire(_routes(create_community_item=httpx.Response(200, json=ITEM_ID)), seen).post(
         "/community/polls", json={"question": "질문", "category": category}, headers=AUTH_HEADERS)
@@ -185,9 +163,9 @@ def test_old_create_rejects_an_unknown_category_before_db(category):
     assert seen == []
 
 
-def test_old_create_daily_limit_keeps_the_poll_message():
+def test_create_poll_daily_limit_keeps_the_poll_message():
     response = _wire(_routes(create_community_item=httpx.Response(400, json={"code": "CM429", "message": "x"}))).post(
-        "/community/polls", json={"question": "열한 번째"}, headers=AUTH_HEADERS)
+        "/community/polls", json={"question": "열한 번째", "category": "free"}, headers=AUTH_HEADERS)
     assert response.status_code == 429
     assert response.json()["detail"] == errors.POLL_DAILY_LIMIT
 
@@ -374,12 +352,6 @@ def test_delete_others_item_is_404_not_403():
     assert response.json()["detail"] == errors.COMMUNITY_ITEM_NOT_FOUND
 
 
-def test_old_delete_keeps_the_poll_message():
-    response = _wire(_routes(delete=httpx.Response(200, json=[]))).delete(
-        f"/community/polls/{ITEM_ID}", headers=AUTH_HEADERS)
-    assert response.json()["detail"] == errors.POLL_NOT_FOUND
-
-
 def test_item_comments_list_uses_the_same_page_function():
     seen: list[httpx.Request] = []
     response = _wire(_routes(poll_comments_page=httpx.Response(200, json=[])), seen).get(
@@ -389,11 +361,8 @@ def test_item_comments_list_uses_the_same_page_function():
     assert json.loads(seen[0].content)["p_poll_id"] == ITEM_ID
 
 
-@pytest.mark.parametrize(("path", "detail"), [
-    (f"/community/items/{ITEM_ID}/comments", errors.COMMUNITY_ITEM_NOT_FOUND),
-    (f"/community/polls/{ITEM_ID}/comments", errors.POLL_NOT_FOUND),
-], ids=["새 길", "옛 길"])
-def test_comments_on_a_hidden_item_are_404_with_the_route_message(path, detail):
+def test_comments_on_a_hidden_item_are_404_with_the_item_message():
+    path, detail = f"/community/items/{ITEM_ID}/comments", errors.COMMUNITY_ITEM_NOT_FOUND
     handler = _routes(poll_comments_page=httpx.Response(400, json={"code": "CM404", "message": "x"}),
                       add_poll_comment=httpx.Response(400, json={"code": "CM404", "message": "x"}))
     client = _wire(handler)
@@ -409,14 +378,11 @@ def _added(**overrides) -> dict:
             "poll_author_id": AUTHOR_ID, "poll_question": "오늘 고백했어요", **overrides}
 
 
-@pytest.mark.parametrize(("path", "title"), [
-    (f"/community/items/{ITEM_ID}/comments", "내 글에 새 댓글이 달렸어요"),
-    (f"/community/polls/{ITEM_ID}/comments", "내 질문에 새 댓글이 달렸어요"),
-], ids=["새 길", "옛 길"])
-def test_comment_push_title_follows_the_route(pushes, path, title):
-    # 사용자 결정(11-24): 새 길로 단 댓글은 투표 · 게시물 모두 "내 글", 옛 길(1.0.6)은 지금 제목 그대로.
+def test_comment_push_title_is_my_post(pushes):
+    # 사용자 결정(11-24): 댓글 푸시 제목은 투표 · 게시물 모두 "내 글".
+    title = "내 글에 새 댓글이 달렸어요"
     response = _wire(_routes(add_poll_comment=httpx.Response(200, json=[_added()]))).post(
-        path, json={"body": "응원해요"}, headers=AUTH_HEADERS)
+        f"/community/items/{ITEM_ID}/comments", json={"body": "응원해요"}, headers=AUTH_HEADERS)
     assert response.status_code == 201
     assert "poll_author_id" not in response.json()
     assert pushes == [(AUTHOR_ID, "poll_comment", title, "오늘 고백했어요", {"route": "poll", "poll_id": ITEM_ID})]

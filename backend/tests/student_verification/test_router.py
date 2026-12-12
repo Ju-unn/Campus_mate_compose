@@ -217,7 +217,7 @@ def test_status_returns_401_without_authorization_header():
 def _post_school_info(headers: dict = AUTH_HEADERS, student_number: str = "21"):
     return TestClient(app).post(
         "/school-info",
-        json={"department": "컴퓨터공학과", "student_number": student_number},
+        json={"department": "컴퓨터공학과", "student_number": student_number, "academic_status": "undergraduate"},
         headers=headers,
     )
 
@@ -231,7 +231,7 @@ def test_school_info_saves_whatever_the_student_id_state(student_id):
     assert response.status_code == 200
     assert response.json() == {"ok": True}
     patch = _calls(sent, "PATCH", "/rest/v1/profiles")[0]
-    assert json.loads(patch.content) == {"major": "컴퓨터공학과", "student_number": "21"}
+    assert json.loads(patch.content) == {"major": "컴퓨터공학과", "student_number": "21", "academic_status": "undergraduate"}
     assert dict(patch.url.params) == {"id": f"eq.{PROFILE_ID}"}
 
 
@@ -267,7 +267,8 @@ def test_school_info_turns_away_a_junk_department_with_a_string_detail(departmen
     sent = _wire(_gate_row("verified"))
 
     response = TestClient(app).post(
-        "/school-info", json={"department": department, "student_number": "21"}, headers=AUTH_HEADERS,
+        "/school-info", json={"department": department, "student_number": "21", "academic_status": "undergraduate"},
+        headers=AUTH_HEADERS,
     )
 
     assert response.status_code == 422
@@ -280,7 +281,8 @@ def test_school_info_takes_a_real_department(department):
     sent = _wire(_gate_row("verified"))
 
     response = TestClient(app).post(
-        "/school-info", json={"department": f" {department} ", "student_number": "21"}, headers=AUTH_HEADERS,
+        "/school-info", json={"department": f" {department} ", "student_number": "21", "academic_status": "undergraduate"},
+        headers=AUTH_HEADERS,
     )
 
     assert response.status_code == 200
@@ -345,12 +347,16 @@ def test_school_info_saves_the_chosen_academic_status(status):
     assert patch == {"major": "컴퓨터공학과", "student_number": "21", "academic_status": status}
 
 
-def test_school_info_from_an_old_app_without_academic_status_leaves_it_alone():
-    """옛 앱(1.0.6)은 칸을 모른다 — 성공하고, 칸을 쓰지 않아 null(= "학교 인증" 배지) 그대로다."""
+def test_school_info_without_academic_status_is_422_before_saving():
+    """신분은 필수다 — 지금 스토어 앱(1.0.7 · 1.0.8)의 3c 는 늘 싣는다. 칸을 빼던 1.0.6 길은 지웠다."""
     sent = _wire(_gate_row("verified"))
 
-    assert _post_school_info().status_code == 200
-    assert "academic_status" not in json.loads(_calls(sent, "PATCH", "/rest/v1/profiles")[0].content)
+    response = TestClient(app).post(
+        "/school-info", json={"department": "컴퓨터공학과", "student_number": "21"}, headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 422
+    assert _calls(sent, "PATCH", "/rest/v1/profiles") == []
 
 
 @pytest.mark.parametrize("status", ["professor", "", "Alumni", None])

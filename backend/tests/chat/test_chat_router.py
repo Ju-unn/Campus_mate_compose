@@ -375,7 +375,7 @@ def test_a_participant_who_left_still_gets_404_not_the_partner_value():
 def test_sending_stores_the_message_and_pushes_once():
     calls = _Calls()
     response = _wire(_handler(calls, _match())).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "안녕하세요"}, headers=AUTH_HEADERS
+        f"/chat/matches/{MATCH_ID}/messages", json={"body": "안녕하세요", "client_id": CLIENT_ID}, headers=AUTH_HEADERS
     )
 
     assert response.status_code == 201
@@ -398,7 +398,7 @@ def test_a_failing_nickname_read_does_not_leave_a_stored_message_behind_an_error
         return handler(request)
 
     response = _wire(nickname_down).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "안녕하세요"}, headers=AUTH_HEADERS)
+        f"/chat/matches/{MATCH_ID}/messages", json={"body": "안녕하세요", "client_id": CLIENT_ID}, headers=AUTH_HEADERS)
 
     assert response.status_code >= 500
     assert (calls.messages, calls.pushes, calls.broadcasts) == ([], [], [])
@@ -413,7 +413,7 @@ def test_no_push_when_the_partner_is_looking_at_the_room():
     ])
     calls = _Calls()
     _wire(_handler(calls, looking)).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "보고 있어요?"}, headers=AUTH_HEADERS
+        f"/chat/matches/{MATCH_ID}/messages", json={"body": "보고 있어요?", "client_id": CLIENT_ID}, headers=AUTH_HEADERS
     )
 
     assert calls.pushes == []
@@ -422,7 +422,7 @@ def test_no_push_when_the_partner_is_looking_at_the_room():
 def test_sending_to_a_closed_room_is_rejected():
     closed = _match(chat_closed_at="2126-09-24T10:00:00+09:00")
     response = _wire(_handler(_Calls(), closed)).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "늦었나요"}, headers=AUTH_HEADERS
+        f"/chat/matches/{MATCH_ID}/messages", json={"body": "늦었나요", "client_id": CLIENT_ID}, headers=AUTH_HEADERS
     )
     assert response.status_code == 409
     assert response.json()["detail"] == "종료된 대화예요"
@@ -435,7 +435,7 @@ def test_sending_after_i_left_is_rejected():
         {"profile_id": PARTNER_ID, "trust_response": None, "left_at": None, "last_read_at": None},
     ])
     response = _wire(_handler(_Calls(), left)).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "다시 올게요"}, headers=AUTH_HEADERS
+        f"/chat/matches/{MATCH_ID}/messages", json={"body": "다시 올게요", "client_id": CLIENT_ID}, headers=AUTH_HEADERS
     )
     assert response.status_code == 409
     assert response.json()["detail"] == "이미 나간 대화예요"
@@ -450,7 +450,7 @@ def test_sending_after_the_partner_left_is_rejected():
     ])
     calls = _Calls()
     response = _wire(_handler(calls, gone)).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "거기 있어요?"}, headers=AUTH_HEADERS
+        f"/chat/matches/{MATCH_ID}/messages", json={"body": "거기 있어요?", "client_id": CLIENT_ID}, headers=AUTH_HEADERS
     )
 
     assert response.status_code == 409
@@ -462,15 +462,13 @@ def test_too_long_and_blank_messages_are_refused():
     client = _wire(_handler(_Calls(), _match()))
 
     assert client.post(f"/chat/matches/{MATCH_ID}/messages",
-                       json={"body": "가" * 1001}, headers=AUTH_HEADERS).status_code == 422
+                       json={"body": "가" * 1001, "client_id": CLIENT_ID}, headers=AUTH_HEADERS).status_code == 422
     assert client.post(f"/chat/matches/{MATCH_ID}/messages",
-                       json={"body": "   "}, headers=AUTH_HEADERS).status_code == 422
+                       json={"body": "   ", "client_id": CLIENT_ID}, headers=AUTH_HEADERS).status_code == 422
 
 
 # 재전송 두 줄 막기(1.0.7 #8, client_id) ------------------------------------------
 CLIENT_ID = "55555555-5555-5555-5555-555555555555"
-# 옛 앱(1.0.6)이 읽는 응답 칸. 칸 추가는 괜찮지만 이 중 하나라도 빠지면 옛 앱이 깨진다.
-OLD_MESSAGE_KEYS = {"id", "match_id", "sender_id", "kind", "body", "created_at"}
 
 
 def _already_stored(calls: _Calls, stored: dict, match: dict | None = None,
@@ -534,28 +532,14 @@ def test_a_resent_client_id_with_other_text_still_returns_the_first_line():
     assert (calls.pushes, calls.broadcasts) == ([], [])
 
 
-def test_an_old_app_send_without_a_client_id_keeps_its_response_shape():
-    """1.0.6 은 client_id 없이 보낸다. 요청은 지금 그대로, 응답은 {"message": 행 전체} 에 옛 칸이 다 있다."""
+def test_a_send_without_a_client_id_is_refused_before_anything_is_stored():
+    """client_id 는 필수다 — 지금 스토어 앱(1.0.7 · 1.0.8)은 늘 싣는다. 없이 보내던 1.0.6 길은 지웠다."""
     calls = _Calls()
-    handler = _handler(calls, _match())
-
-    def full_row(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/rest/v1/messages" and request.method == "POST":
-            posted = json.loads(request.content)
-            calls.messages.append(posted)
-            assert "on_conflict" not in request.url.params
-            return httpx.Response(201, json=[{"id": "msg-1", **posted, "client_id": None,
-                                              "created_at": "2026-09-22T14:00:00+09:00"}])
-        return handler(request)
-
-    response = _wire(full_row).post(
+    response = _wire(_handler(calls, _match())).post(
         f"/chat/matches/{MATCH_ID}/messages", json={"body": "안녕하세요"}, headers=AUTH_HEADERS)
 
-    assert response.status_code == 201
-    assert set(response.json()) == {"message"}
-    assert OLD_MESSAGE_KEYS <= set(response.json()["message"])
-    assert "client_id" not in calls.messages[0]
-    assert len(calls.pushes) == 1
+    assert response.status_code == 422
+    assert (calls.messages, calls.pushes, calls.broadcasts) == ([], [], [])
 
 
 def test_a_client_id_that_is_not_a_uuid_is_refused_before_anything_is_stored():
@@ -642,19 +626,6 @@ def test_an_open_room_send_does_not_look_the_client_id_up_first():
     assert response.status_code == 201
     assert len(calls.messages) == 1  # insert 가 먼저, 되읽기는 겹친 뒤 한 번뿐
     assert len(reads) == 1
-
-
-def test_an_old_app_send_to_a_closed_room_is_refused_without_a_lookup():
-    """client_id 가 없는 옛 앱 길은 지금 그대로 409 — 되읽기 조회도 없다."""
-    calls = _Calls()
-    reads: list[httpx.QueryParams] = []
-    closed = _match(chat_closed_at="2126-09-24T10:00:00+09:00")
-    response = _wire(_already_stored(calls, _stored_line("늦었나요"), closed, reads)).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "늦었나요"}, headers=AUTH_HEADERS)
-
-    assert response.status_code == 409
-    assert reads == []
-    assert (calls.messages, calls.pushes, calls.broadcasts) == ([], [], [])
 
 
 # 나가기 ----------------------------------------------------------------------
@@ -908,7 +879,7 @@ def test_read_mark_after_i_left_is_404_and_patches_nothing():
 
 @pytest.mark.parametrize(("method", "path", "body"), [
     ("GET", "/messages", None),
-    ("POST", "/messages", {"body": "안녕하세요"}),
+    ("POST", "/messages", {"body": "안녕하세요", "client_id": CLIENT_ID}),
     ("PATCH", "/read", None),
     ("POST", "/leave", None),
     ("POST", "/trust", None),
@@ -954,7 +925,7 @@ def test_a_suspended_partner_looks_like_one_who_left():
 def test_sending_to_a_suspended_partner_is_the_partner_left_409():
     calls = _Calls()
     response = _wire(_handler(calls, _partner_status("suspended"))).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "거기 있어요?"}, headers=AUTH_HEADERS)
+        f"/chat/matches/{MATCH_ID}/messages", json={"body": "거기 있어요?", "client_id": CLIENT_ID}, headers=AUTH_HEADERS)
 
     assert response.status_code == 409
     assert response.json()["detail"] == "상대가 대화를 나갔어요"
@@ -975,7 +946,7 @@ def test_lifting_the_suspension_opens_the_room_again():
     client = _wire(_handler(calls, _partner_status("active")))
 
     assert client.get(f"/chat/matches/{MATCH_ID}", headers=AUTH_HEADERS).json()["gate"]["partner_left"] is False
-    assert client.post(f"/chat/matches/{MATCH_ID}/messages", json={"body": "다시 안녕"},
+    assert client.post(f"/chat/matches/{MATCH_ID}/messages", json={"body": "다시 안녕", "client_id": CLIENT_ID},
                        headers=AUTH_HEADERS).status_code == 201
 
 
@@ -992,7 +963,7 @@ def _topics(calls: _Calls, event: str) -> list[str]:
 def test_sending_tells_both_people_on_their_private_channels():
     calls = _Calls()
     _wire(_handler(calls, _match())).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "안녕하세요"}, headers=AUTH_HEADERS)
+        f"/chat/matches/{MATCH_ID}/messages", json={"body": "안녕하세요", "client_id": CLIENT_ID}, headers=AUTH_HEADERS)
 
     assert _topics(calls, "message") == [ME_TOPIC, PARTNER_TOPIC]
     event = calls.broadcasts[0]
@@ -1007,7 +978,7 @@ def test_the_partner_in_the_room_gets_the_event_but_still_no_push():
     looking = _read_match(None, NOW.isoformat())
     calls = _Calls()
     _wire(_handler(calls, looking)).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "보고 있어요?"}, headers=AUTH_HEADERS)
+        f"/chat/matches/{MATCH_ID}/messages", json={"body": "보고 있어요?", "client_id": CLIENT_ID}, headers=AUTH_HEADERS)
 
     assert calls.pushes == []
     assert PARTNER_TOPIC in _topics(calls, "message")
@@ -1017,7 +988,7 @@ def test_the_push_still_goes_once_the_partner_read_more_than_thirty_seconds_ago(
     away = _read_match(None, "2026-09-22T13:59:29+09:00")  # NOW 14:00:00 의 31초 전
     calls = _Calls()
     _wire(_handler(calls, away)).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "어디 갔어요?"}, headers=AUTH_HEADERS)
+        f"/chat/matches/{MATCH_ID}/messages", json={"body": "어디 갔어요?", "client_id": CLIENT_ID}, headers=AUTH_HEADERS)
 
     assert len(calls.pushes) == 1
     assert PARTNER_TOPIC in _topics(calls, "message")
@@ -1027,7 +998,7 @@ def test_a_failing_broadcast_still_sends_the_message_and_the_push():
     calls = _Calls()
     calls.broadcast_status = 500
     response = _wire(_handler(calls, _match())).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "안녕하세요"}, headers=AUTH_HEADERS)
+        f"/chat/matches/{MATCH_ID}/messages", json={"body": "안녕하세요", "client_id": CLIENT_ID}, headers=AUTH_HEADERS)
 
     assert response.status_code == 201
     assert len(calls.pushes) == 1
@@ -1044,7 +1015,7 @@ def test_a_push_server_connection_error_still_sends_the_message_once():
         return inner(request)
 
     response = _wire(handler).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "안녕하세요"}, headers=AUTH_HEADERS)
+        f"/chat/matches/{MATCH_ID}/messages", json={"body": "안녕하세요", "client_id": CLIENT_ID}, headers=AUTH_HEADERS)
 
     assert response.status_code == 201
     assert response.json()["message"]["body"] == "안녕하세요"
@@ -1083,6 +1054,6 @@ def test_a_rejected_send_tells_nobody():
     closed = _match(chat_closed_at="2126-09-24T10:00:00+09:00")
     calls = _Calls()
     _wire(_handler(calls, closed)).post(
-        f"/chat/matches/{MATCH_ID}/messages", json={"body": "늦었나요"}, headers=AUTH_HEADERS)
+        f"/chat/matches/{MATCH_ID}/messages", json={"body": "늦었나요", "client_id": CLIENT_ID}, headers=AUTH_HEADERS)
 
     assert calls.broadcasts == []

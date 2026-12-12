@@ -63,117 +63,13 @@ def _rpc(name: str, response: httpx.Response) -> Callable[[httpx.Request], httpx
     return handler
 
 
-def test_feed_gives_ten_keys_including_comment_count_and_never_author_id():
-    # DB 함수가 실수로 author_id 를 돌려줘도 응답에는 실리지 않아야 한다(익명, Global Constraint 1).
-    leaked = _row(author_id=PROFILE_ID)
-    response = _wire(_rpc("poll_feed", httpx.Response(200, json=[leaked]))).get(
-        "/community/polls", headers=AUTH_HEADERS)
-    assert response.status_code == 200
-    assert set(response.json()["polls"][0]) == POLL_KEYS
-    assert response.json()["polls"][0]["comment_count"] == 4
-
-
-def test_feed_sends_viewer_cursor_and_page_size():
-    seen: list[httpx.Request] = []
-    _wire(_rpc("poll_feed", httpx.Response(200, json=[])), seen).get(
-        "/community/polls", params={"before": "2026-09-27T05:00:00+00:00", "before_id": POLL_ID},
-        headers=AUTH_HEADERS)
-    body = json.loads(seen[0].content)
-    assert body["p_viewer"] == PROFILE_ID
-    assert body["p_poll_id"] is None
-    assert body["p_before"] == "2026-09-27T05:00:00+00:00"
-    assert body["p_before_id"] == POLL_ID
-    assert body["p_limit"] == 20
-    assert body["p_tab"] == "all"
-
-
-@pytest.mark.parametrize("tab", ["all", "popular", "mine", "voted"])
-def test_feed_passes_tab_to_db(tab):
-    seen: list[httpx.Request] = []
-    response = _wire(_rpc("poll_feed", httpx.Response(200, json=[])), seen).get(
-        "/community/polls", params={"tab": tab}, headers=AUTH_HEADERS)
-    assert response.status_code == 200
-    assert json.loads(seen[0].content)["p_tab"] == tab
-
-
-@pytest.mark.parametrize("tab", ["hot", "ALL", ""])
-def test_feed_rejects_unknown_tab_before_db(tab):
-    seen: list[httpx.Request] = []
-    response = _wire(_rpc("poll_feed", httpx.Response(200, json=[])), seen).get(
-        "/community/polls", params={"tab": tab}, headers=AUTH_HEADERS)
-    assert response.status_code == 422
-    assert seen == []
-
-
-def test_popular_tab_is_one_page_even_when_full():
-    # 인기는 참여 수 순이라 시각 커서로 다음 쪽을 부르면 엉뚱한 글이 섞인다 — 꽉 차도 "더 없음".
-    rows = [_row(id=f"{i:08d}-2222-2222-2222-222222222222") for i in range(20)]
-    response = _wire(_rpc("poll_feed", httpx.Response(200, json=rows))).get(
-        "/community/polls", params={"tab": "popular"}, headers=AUTH_HEADERS)
-    assert len(response.json()["polls"]) == 20
-    assert response.json()["has_more"] is False
-
-
-@pytest.mark.parametrize("tab", ["mine", "voted"])
-def test_mine_and_voted_tabs_page_like_all(tab):
-    rows = [_row(id=f"{i:08d}-2222-2222-2222-222222222222") for i in range(20)]
-    response = _wire(_rpc("poll_feed", httpx.Response(200, json=rows))).get(
-        "/community/polls", params={"tab": tab}, headers=AUTH_HEADERS)
-    assert response.json()["has_more"] is True
-
-
-def test_popular_tab_rejects_cursor_before_db():
-    # 인기에는 다음 쪽이 없다. 커서를 받아 주면 참여 수 순서가 시각 경계로 잘린 글이 나간다.
-    seen: list[httpx.Request] = []
-    response = _wire(_rpc("poll_feed", httpx.Response(200, json=[])), seen).get(
-        "/community/polls", params={"tab": "popular", "before": "2026-09-27T05:00:00+00:00", "before_id": POLL_ID},
-        headers=AUTH_HEADERS)
-    assert response.status_code == 422
-    assert seen == []
-
-
-@pytest.mark.parametrize("params", [{"before": "2026-09-27T05:00:00+00:00"}, {"before_id": POLL_ID}])
-def test_feed_rejects_half_cursor(params):
-    # 하나만 오면 DB 커서 비교가 null 이 돼 빈 페이지가 "끝" 으로 읽힌다.
-    seen: list[httpx.Request] = []
-    response = _wire(_rpc("poll_feed", httpx.Response(200, json=[])), seen).get(
-        "/community/polls", params=params, headers=AUTH_HEADERS)
-    assert response.status_code == 422
-    assert seen == []
-
-
-@pytest.mark.parametrize(("count", "has_more"), [(20, True), (3, False)])
-def test_feed_has_more_only_when_page_is_full(count, has_more):
-    rows = [_row(id=f"{i:08d}-2222-2222-2222-222222222222") for i in range(count)]
-    response = _wire(_rpc("poll_feed", httpx.Response(200, json=rows))).get(
-        "/community/polls", headers=AUTH_HEADERS)
-    assert response.json()["has_more"] is has_more
-
-
-def test_detail_returns_one_poll():
-    seen: list[httpx.Request] = []
-    response = _wire(_rpc("poll_feed", httpx.Response(200, json=[_row(my_choice="a")])), seen).get(
-        f"/community/polls/{POLL_ID}", headers=AUTH_HEADERS)
-    assert response.status_code == 200
-    assert response.json()["poll"]["my_choice"] == "a"
-    body = json.loads(seen[0].content)
-    assert body["p_poll_id"] == POLL_ID
-    assert body["p_limit"] == 1
-    # 상세는 탭과 상관없다 — 내 글 · 내가 투표한 글이 아니어도 열린다.
-    assert body["p_tab"] == "all"
-
-
-def test_detail_404_when_hidden_or_missing():
-    response = _wire(_rpc("poll_feed", httpx.Response(200, json=[]))).get(
-        f"/community/polls/{POLL_ID}", headers=AUTH_HEADERS)
-    assert response.status_code == 404
-    assert response.json()["detail"] == errors.POLL_NOT_FOUND
-
+# 옛 피드 GET /community/polls · 옛 상세 GET /community/polls/{id}(1.0.6)는 지웠다 — 피드 · 상세 시험은
+# test_community_items.py(/community/feed · /community/items/{id}). 투표 올리기 · 투표하기는 아직 이 길이다.
 
 def test_feed_lets_a_pending_student_id_in():
     # 학생증 제거(10-17): 학교 메일 + 학과면 들어온다.
-    response = _wire(_rpc("poll_feed", httpx.Response(200, json=[])), verification="pending").get(
-        "/community/polls", headers=AUTH_HEADERS)
+    response = _wire(_rpc("community_feed", httpx.Response(200, json=[])), verification="pending").get(
+        "/community/feed", headers=AUTH_HEADERS)
     assert response.status_code == 200
 
 
@@ -192,7 +88,7 @@ def _routes(**responses: httpx.Response) -> Callable[[httpx.Request], httpx.Resp
 def test_create_trims_and_defaults_labels():
     seen: list[httpx.Request] = []
     response = _wire(_routes(create_community_item=httpx.Response(200, json=POLL_ID)), seen).post(
-        "/community/polls", json={"question": "  짜장 vs 짬뽕  "}, headers=AUTH_HEADERS)
+        "/community/polls", json={"question": "  짜장 vs 짬뽕  ", "category": "free"}, headers=AUTH_HEADERS)
     assert response.status_code == 201
     assert response.json() == {"id": POLL_ID}
     assert json.loads(seen[0].content) == {
@@ -204,17 +100,17 @@ def test_create_accepts_a_400_char_question():
     # 1.0.7 사용자 「게시물 500 유지, 투표 400」 — 앱 pollQuestionMaxLength · DB polls_question_length(poll 400)와 같은 경계.
     seen: list[httpx.Request] = []
     response = _wire(_routes(create_community_item=httpx.Response(200, json=POLL_ID)), seen).post(
-        "/community/polls", json={"question": "가" * 400}, headers=AUTH_HEADERS)
+        "/community/polls", json={"question": "가" * 400, "category": "free"}, headers=AUTH_HEADERS)
     assert response.status_code == 201
     assert json.loads(seen[0].content)["p_text"] == "가" * 400
 
 
 @pytest.mark.parametrize("body", [
-    {"question": "   "},
-    {"question": "가" * 401},
-    {"question": "질문", "option_a_label": "가" * 7},
-    {"question": "질문", "option_a_label": "좋아", "option_b_label": "좋아"},
-    {"question": "질문", "option_b_label": "  "},
+    {"question": "   ", "category": "free"},
+    {"question": "가" * 401, "category": "free"},
+    {"question": "질문", "option_a_label": "가" * 7, "category": "free"},
+    {"question": "질문", "option_a_label": "좋아", "option_b_label": "좋아", "category": "free"},
+    {"question": "질문", "option_b_label": "  ", "category": "free"},
 ])
 def test_create_rejects_bad_input_before_db(body):
     seen: list[httpx.Request] = []
@@ -226,7 +122,7 @@ def test_create_rejects_bad_input_before_db(body):
 
 def test_create_daily_limit_is_429():
     response = _wire(_routes(create_community_item=httpx.Response(400, json={"code": "CM429", "message": "poll daily limit"}))).post(
-        "/community/polls", json={"question": "열한 번째"}, headers=AUTH_HEADERS)
+        "/community/polls", json={"question": "열한 번째", "category": "free"}, headers=AUTH_HEADERS)
     assert response.status_code == 429
     assert response.json()["detail"] == errors.POLL_DAILY_LIMIT
 
@@ -275,7 +171,7 @@ def test_vote_rejects_unknown_choice():
 def test_delete_own_poll_filters_by_author():
     seen: list[httpx.Request] = []
     response = _wire(_routes(delete=httpx.Response(200, json=[{"id": POLL_ID}])), seen).delete(
-        f"/community/polls/{POLL_ID}", headers=AUTH_HEADERS)
+        f"/community/items/{POLL_ID}", headers=AUTH_HEADERS)
     assert response.status_code == 204
     # author_id 조건이 빠지면 남의 글 id 로 지울 수 있다.
     assert seen[0].url.params["author_id"] == f"eq.{PROFILE_ID}"
@@ -285,6 +181,6 @@ def test_delete_own_poll_filters_by_author():
 
 def test_delete_others_poll_is_404_not_403():
     response = _wire(_routes(delete=httpx.Response(200, json=[]))).delete(
-        f"/community/polls/{POLL_ID}", headers=AUTH_HEADERS)
+        f"/community/items/{POLL_ID}", headers=AUTH_HEADERS)
     assert response.status_code == 404
-    assert response.json()["detail"] == errors.POLL_NOT_FOUND
+    assert response.json()["detail"] == errors.COMMUNITY_ITEM_NOT_FOUND

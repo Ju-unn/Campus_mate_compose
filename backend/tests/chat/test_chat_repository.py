@@ -379,7 +379,7 @@ async def test_a_repeated_client_id_reads_back_only_my_own_line():
 
 
 async def test_without_a_client_id_the_insert_is_the_old_plain_one():
-    """옛 앱(1.0.6)·시스템 줄은 client_id 를 싣지 않고 on_conflict 도 걸지 않는다 — 지금과 같은 요청이다."""
+    """시스템 줄(left · trust_accept)은 client_id 를 싣지 않고 on_conflict 도 걸지 않는다 — 평범한 insert 다."""
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:

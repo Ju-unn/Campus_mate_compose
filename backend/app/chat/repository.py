@@ -169,10 +169,8 @@ class ChatRepository(PostgrestRepository):
 
         client_id(1.0.7 #8)는 앱이 말풍선마다 붙이는 id 다. 있으면 on conflict do nothing 으로 넣어
         재전송이 두 줄이 되지 않는다 — 빈 응답이 곧 "이미 있었다" 라 그 줄을 되읽고 실시간 이벤트는 다시 쏘지 않는다.
-        없으면(옛 앱 · 시스템 줄) 지금과 같은 요청이다."""
+        없으면(시스템 줄 left · trust_accept) 평범한 insert 다. 사람이 쓴 말풍선은 라우터가 client_id 를 필수로 받는다."""
         row = {"match_id": str(match_id), "sender_id": str(sender_id), "kind": kind, "body": body}
-        # compat(1.0.6): client_id 없는 채팅 전송 — MIN_APP_VERSION 1.0.7 뒤 삭제
-        # (시스템 줄 left · trust_accept 도 이 갈래를 쓴다 — 지울 때 kind='text' 만 client_id 필수로)
         if client_id is None:
             rows = await self._rows_post("messages", row)
         else:

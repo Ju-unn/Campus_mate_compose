@@ -34,8 +34,8 @@ MULTILINE = [
     ("onboarding_bio", BioRequest, lambda v: {"bio": v}, "안녕하세요\n반가워요"),
     ("ideal_note", IdealNoteRequest, lambda v: {"note": v}, "다정하고 대화가 잘 통하는 사람"),
     ("me_bio", ProfileUpdateRequest, lambda v: {"bio": v}, "안녕하세요\n반가워요"),
-    ("chat", MessageRequest, lambda v: {"body": v}, "ㅋㅋㅋ"),
-    ("poll_question", PollRequest, lambda v: {"question": v}, "짜장면\n짬뽕?"),
+    ("chat", MessageRequest, lambda v: {"body": v, "client_id": str(uuid4())}, "ㅋㅋㅋ"),
+    ("poll_question", PollRequest, lambda v: {"question": v, "category": "free"}, "짜장면\n짬뽕?"),
     ("comment", CommentRequest, lambda v: {"body": v}, "저도요\n좋아요"),
     ("friend_review", ReviewRequest, lambda v: {"reviewee_id": str(uuid4()), "tags": [_TAG], "comment": v}, "좋은 친구"),
     ("report_note", ReportRequest,
@@ -43,7 +43,7 @@ MULTILINE = [
     ("inquiry", InquiryRequest, lambda v: {"reason": "other", "body": v, "reply_email": "a@b.co"}, "결제가 안 돼요\n확인 부탁"),
 ]
 SINGLE_LINE = [
-    ("poll_option", PollRequest, lambda v: {"question": "짜장 짬뽕", "option_a_label": v}, "짜장"),
+    ("poll_option", PollRequest, lambda v: {"question": "짜장 짬뽕", "option_a_label": v, "category": "free"}, "짜장"),
     ("acquisition_note", AcquisitionRequest, lambda v: {"channel": "other", "note": v}, "학교 게시판"),
     ("push_token", PushTokenRequest, lambda v: {"token": v, "platform": "android"}, "fcm:token-1_A"),
 ]

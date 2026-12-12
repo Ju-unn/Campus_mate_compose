@@ -31,9 +31,8 @@ PHOTO_URL_TTL_SECONDS = 3600
 class MessageRequest(BaseModel):
     # SafeText = 널 문자 · 제어 문자(줄바꿈 · 탭 빼고) · 글 방향 문자 거절(core/text.py). 내용 검사는 하지 않는다("ㅋㅋㅋ" 통과).
     body: SafeText = Field(min_length=1, max_length=MESSAGE_MAX_LENGTH)
-    # 1.0.7 #8: 앱이 말풍선마다 붙이는 id. 같은 id 로 다시 보내면 한 번만 저장된다. 옛 앱(1.0.6)은 보내지 않는다.
-    # compat(1.0.6): client_id 없는 채팅 전송 — MIN_APP_VERSION 1.0.7 뒤 삭제
-    client_id: UUID | None = None
+    # 1.0.7 #8: 앱이 말풍선마다 붙이는 id(필수). 같은 id 로 다시 보내면 한 번만 저장된다.
+    client_id: UUID
 
     @field_validator("body")
     @classmethod
@@ -280,7 +279,7 @@ async def send_message(match_id: str, body: MessageRequest,
         # 409(닫힘 · 나감)만 — 나중에 다른 거절(403 등)이 더해져도 재전송이 그것을 넘지 않게.
         if exc.status_code != 409:
             raise
-        sent = body.client_id and await wiring.repo.find_sent(match_id, wiring.profile_id, body.client_id)
+        sent = await wiring.repo.find_sent(match_id, wiring.profile_id, body.client_id)
         if sent:
             return {"message": sent}
         raise

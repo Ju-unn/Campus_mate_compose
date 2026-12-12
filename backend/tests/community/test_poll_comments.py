@@ -1,4 +1,4 @@
-"""O/X 글 댓글(GET · POST /community/polls/{id}/comments, DELETE /community/comments/{id}). 읽기 · 쓰기 · 지우기는 DB 함수(RPC)다."""
+"""O/X 글 댓글(GET · POST /community/items/{id}/comments, DELETE /community/comments/{id}). 읽기 · 쓰기 · 지우기는 DB 함수(RPC)다."""
 import json
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -98,7 +98,7 @@ def test_list_gives_seven_keys_and_never_author_id():
     # DB 함수가 실수로 author_id 를 돌려줘도 응답에는 실리지 않아야 한다(익명).
     leaked = _comment(author_id=AUTHOR_ID)
     response = _wire(_rpc("poll_comments_page", httpx.Response(200, json=[leaked]))).get(
-        f"/community/polls/{POLL_ID}/comments", headers=AUTH_HEADERS)
+        f"/community/items/{POLL_ID}/comments", headers=AUTH_HEADERS)
     assert response.status_code == 200
     assert set(response.json()["items"][0]) == COMMENT_KEYS
 
@@ -106,7 +106,7 @@ def test_list_gives_seven_keys_and_never_author_id():
 def test_list_passes_labels_through():
     rows = [_comment(alias_no=3), _comment(alias_no=None, is_post_author=True), _comment(is_mine=True, can_delete=True)]
     items = _wire(_rpc("poll_comments_page", httpx.Response(200, json=rows))).get(
-        f"/community/polls/{POLL_ID}/comments", headers=AUTH_HEADERS).json()["items"]
+        f"/community/items/{POLL_ID}/comments", headers=AUTH_HEADERS).json()["items"]
     assert [(i["alias_no"], i["is_post_author"], i["is_mine"], i["can_delete"]) for i in items] == [
         (3, False, False, False), (None, True, False, False), (1, False, True, True)]
 
@@ -114,7 +114,7 @@ def test_list_passes_labels_through():
 def test_list_asks_for_one_extra_row_and_sends_viewer_poll_and_cursor():
     seen: list[httpx.Request] = []
     _wire(_rpc("poll_comments_page", httpx.Response(200, json=[])), seen).get(
-        f"/community/polls/{POLL_ID}/comments",
+        f"/community/items/{POLL_ID}/comments",
         params={"after": "2026-11-10T05:00:00.123456+00:00", "after_id": COMMENT_ID}, headers=AUTH_HEADERS)
     body = json.loads(seen[0].content)
     assert body == {"p_viewer": PROFILE_ID, "p_poll_id": POLL_ID, "p_after": "2026-11-10T05:00:00.123456+00:00",
@@ -124,7 +124,7 @@ def test_list_asks_for_one_extra_row_and_sends_viewer_poll_and_cursor():
 def test_first_page_sends_no_cursor():
     seen: list[httpx.Request] = []
     _wire(_rpc("poll_comments_page", httpx.Response(200, json=[])), seen).get(
-        f"/community/polls/{POLL_ID}/comments", headers=AUTH_HEADERS)
+        f"/community/items/{POLL_ID}/comments", headers=AUTH_HEADERS)
     body = json.loads(seen[0].content)
     assert (body["p_after"], body["p_after_id"]) == (None, None)
 
@@ -132,7 +132,7 @@ def test_first_page_sends_no_cursor():
 def test_eleven_rows_mean_more_and_only_ten_are_returned():
     rows = [_comment(id=f"{i:08d}-3333-3333-3333-333333333333") for i in range(11)]
     body = _wire(_rpc("poll_comments_page", httpx.Response(200, json=rows))).get(
-        f"/community/polls/{POLL_ID}/comments", headers=AUTH_HEADERS).json()
+        f"/community/items/{POLL_ID}/comments", headers=AUTH_HEADERS).json()
     assert body["has_more"] is True
     assert [item["id"] for item in body["items"]] == [row["id"] for row in rows[:10]]
 
@@ -141,7 +141,7 @@ def test_exactly_ten_rows_mean_no_more():
     # 한 쪽이 딱 꽉 찼어도 다음 쪽이 없을 수 있다 — limit + 1 줄로 정확히 안다.
     rows = [_comment(id=f"{i:08d}-3333-3333-3333-333333333333") for i in range(10)]
     body = _wire(_rpc("poll_comments_page", httpx.Response(200, json=rows))).get(
-        f"/community/polls/{POLL_ID}/comments", headers=AUTH_HEADERS).json()
+        f"/community/items/{POLL_ID}/comments", headers=AUTH_HEADERS).json()
     assert (len(body["items"]), body["has_more"]) == (10, False)
 
 
@@ -150,22 +150,22 @@ def test_cursor_needs_both_halves_before_db(params):
     # 하나만 오면 DB 의 (created_at, id) 비교가 null 이 돼 빈 쪽이 "끝" 으로 읽힌다.
     seen: list[httpx.Request] = []
     response = _wire(_rpc("poll_comments_page", httpx.Response(200, json=[])), seen).get(
-        f"/community/polls/{POLL_ID}/comments", params=params, headers=AUTH_HEADERS)
+        f"/community/items/{POLL_ID}/comments", params=params, headers=AUTH_HEADERS)
     assert response.status_code == 422
     assert seen == []
 
 
 def test_list_of_a_missing_or_blinded_poll_is_404():
     response = _wire(_rpc("poll_comments_page", _db_error("CM404"))).get(
-        f"/community/polls/{POLL_ID}/comments", headers=AUTH_HEADERS)
+        f"/community/items/{POLL_ID}/comments", headers=AUTH_HEADERS)
     assert response.status_code == 404
-    assert response.json()["detail"] == errors.POLL_NOT_FOUND
+    assert response.json()["detail"] == errors.COMMUNITY_ITEM_NOT_FOUND
 
 
 # 쓰기 -----------------------------------------------------------------------
 
 def _post(client: TestClient, body: dict | None = None):
-    return client.post(f"/community/polls/{POLL_ID}/comments", json={"body": "저는 학식이요"} if body is None else body, headers=AUTH_HEADERS)
+    return client.post(f"/community/items/{POLL_ID}/comments", json={"body": "저는 학식이요"} if body is None else body, headers=AUTH_HEADERS)
 
 
 def test_post_is_201_with_one_comment_line_and_no_push_fields():
@@ -226,14 +226,14 @@ def test_post_daily_limit_message_is_unchanged_next_to_the_new_ones():
 def test_post_to_a_missing_blinded_or_just_deleted_poll_is_404(code):
     response = _post(_wire(_rpc("add_poll_comment", _db_error(code, 404 if code == "CM404" else 409))))
     assert response.status_code == 404
-    assert response.json()["detail"] == errors.POLL_NOT_FOUND
+    assert response.json()["detail"] == errors.COMMUNITY_ITEM_NOT_FOUND
 
 
 # 푸시(규칙 본체는 test_poll_comment_push.py) --------------------------------------
 
 def test_post_pushes_the_poll_author_with_the_poll_route(pushes):
     _post(_wire(_rpc("add_poll_comment", httpx.Response(200, json=[_added()]))))
-    assert pushes == [(AUTHOR_ID, "poll_comment", "내 질문에 새 댓글이 달렸어요", "학식 vs 편의점",
+    assert pushes == [(AUTHOR_ID, "poll_comment", "내 글에 새 댓글이 달렸어요", "학식 vs 편의점",
                        {"route": "poll", "poll_id": POLL_ID})]
 
 
