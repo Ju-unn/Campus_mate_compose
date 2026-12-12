@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from app.admin.action_log import router as action_log_router
 from app.admin.billing import router as billing_router
 from app.admin.caller import AdminCaller, get_admin_caller
+from app.admin.fortune_messages import router as fortune_messages_router
 from app.admin.graduate_review import router as graduate_review_router
 from app.admin.health import router as health_router
 from app.admin.heart_task_review import router as heart_task_review_router
@@ -36,6 +37,7 @@ router.include_router(inquiry_review_router)
 router.include_router(server_status_router)
 router.include_router(notices_router)
 router.include_router(leave_reasons_router)
+router.include_router(fortune_messages_router)
 router.include_router(pair_game_questions_router)
 
 

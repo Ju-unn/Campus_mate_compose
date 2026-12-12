@@ -130,6 +130,15 @@ abstract final class AppIcons {
   static const IconData heartHandshake = LucideIcons.heartHandshake;
   static const IconData messageSquareText = LucideIcons.messageSquareText;
 
+  /// 포춘쿠키 연속 칩 (pen `PkhMU`)
+  static const IconData flame = LucideIcons.flame;
+  /// 포춘쿠키 깨기 무대 손가락 (pen `m2U4d`) · 누르는 법 줄 (pen `e9LRXF`)
+  static const IconData pointer = LucideIcons.pointer;
+  /// 포춘쿠키 행운 칩 · 장소 (pen `GjQJq`)
+  static const IconData mapPin = LucideIcons.mapPin;
+  /// 포춘쿠키 행운 칩 · 시간 (pen `o81sZ`)
+  static const IconData alarmClock = LucideIcons.alarmClock;
+
   /// 우리 통할까? 입력창 게임 버튼(pen bLB73 `Hk1cY`) · 안내 줄(pen FCIAd `BgMMN`)
   static const IconData game = LucideIcons.gamepad2;
 }
@@ -220,8 +229,6 @@ enum AppIcon3d {
   chat('feature-icon-chat-3d-tight'),
   /// 홈 통계 · 가입(라이브러리 밖)
   join('feature-icon-join-neutral-3d'),
-  /// 홈 통계 · 보냄(라이브러리 밖)
-  send('feature-icon-send-3d'),
   /// 별점(라이브러리 밖)
   star('feature-icon-star-3d');
 

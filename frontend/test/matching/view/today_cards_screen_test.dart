@@ -58,11 +58,9 @@ void main() {
 
   group('19 코호트 — 모집 중이면 오늘 탭도 대기 화면(계획서 결정 6 · 11)', () {
     HomeSummary summaryWith(CohortWait? cohort) => HomeSummary(
-      deliveredCards: 0,
       signups: 0,
-      conversationsStarted: 0,
+      matches: 0,
       reviewRating: 4.8,
-      reviewCount: 143,
       campuses: const [],
       profileCompletionPercent: 60,
       cohort: cohort,

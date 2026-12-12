@@ -14,6 +14,7 @@ import 'package:campus_mate/matching/model/repository/card_repository_provider.d
 import 'package:campus_mate/me/model/data/my_profile.dart';
 import 'package:campus_mate/me/model/repository/me_repository_provider.dart';
 import 'package:campus_mate/notifications/model/repository/notifications_repository_provider.dart';
+import 'package:campus_mate/fortune/model/repository/fortune_repository_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +28,7 @@ import '../../matching/model/repository/fake_card_repository.dart';
 import '../../me/model/repository/fake_me_repository.dart';
 import '../../notifications/model/repository/fake_notifications_repository.dart';
 import '../model/repository/fake_home_repository.dart';
+import '../../fortune/model/repository/fake_fortune_repository.dart';
 
 /// 로고 요청을 받기만 하고 답하지 않는 HttpClient — 로고는 "아직 오는 중"이라 자리만 잡는다.
 class _PendingHttpClient extends Mock implements HttpClient {}
@@ -214,15 +216,14 @@ void main() {
       useHttp();
       final container = ProviderContainer(
         overrides: [
+          fortuneRepositoryProvider.overrideWithValue(FakeFortuneRepository()),
           homeRepositoryProvider.overrideWithValue(
             FakeHomeRepository(
               Success(
                 HomeSummary(
-                  deliveredCards: 10,
                   signups: 20,
-                  conversationsStarted: 30,
+                  matches: 30,
                   reviewRating: 4.6,
-                  reviewCount: 57,
                   campuses: campuses,
                   profileCompletionPercent: 40,
                 ),
@@ -247,6 +248,8 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       // 칩 줄 바로 아래 완성도 카드까지 내린다 — 흐르는 칩 줄(5개 이상)은 같은 이름이 복사본마다 있어 이름으로는 못 짚는다.
       await tester.scrollUntilVisible(find.text('프로필 완성도 40%'), 200, scrollable: mainList);
+      // 리뷰 띠가 빠져(12-12) 목록이 짧아 끝을 넘겨 끌면 늘어남(stretch) 효과가 칩 줄을 잠깐 키운다 — 돌아올 때까지 흘린다.
+      await tester.pump(const Duration(seconds: 1));
     }
 
     /// 칩이 화면 좌우 여백 16 안에 들어가는지.

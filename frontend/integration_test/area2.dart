@@ -4,6 +4,7 @@ import 'package:campus_mate/billing/task/view/heart_task_row.dart';
 import 'package:campus_mate/common/widgets/app_toast.dart';
 import 'package:campus_mate/core/theme/app_icons.dart';
 import 'package:campus_mate/home/view/cohort_wait_view.dart';
+import 'package:campus_mate/home/view/home_grid.dart';
 import 'package:campus_mate/home/view/home_screen.dart';
 import 'package:campus_mate/home/view/mosaic_rail.dart';
 import 'package:campus_mate/home/view/tag.dart';
@@ -31,11 +32,13 @@ const _railTitles = ['지금 함께 있는 사람들', '곧 더 많은 사람들
 const _campusTitle = '참여 중인 대학'; // :109
 // 홈 v3(pen `kkKiZ`, 11-12): 숫자 3칸 · 이벤트 · 곧 열려요 칸은 없다(사용자 결정).
 // 홈 v3.1(11-16): 에브리타임 칸 자리에 문의하기, 리뷰 띠는 되살렸다(안드로이드 폰은 스토어가 있어 늘 보인다).
-// 1.0.9(pen 28-A): 숫자 3칸(전달된 카드 · 가입 수 · 시작된 대화)을 되살렸다 — 서버 문턱(HOME_STATS_MIN_SIGNUPS) 아래면 숨어 보일지가
-// 서버 값에 달려 이 목록에서 뺐다.
+// 1.0.9(pen 28-A): 숫자 3칸을 되살렸다. 12-12(pen `jsmAa`): 가입자 수 · 매칭 성립 쌍 · 리뷰로 바꾸고 리뷰 띠를 리뷰 칸으로 옮겼다.
+// 서버는 문턱 없이 실제 수를 주지만(12-12 HOME_STATS_MIN_SIGNUPS 삭제) 0 인 칸 · 평점 없는 리뷰 칸은 숨어, 보일지가 서버 값에 달려
+// 이 목록에서 뺐다.
 const _goneLabels = ['이벤트', '곧 열려요', '에브리타임']; // 빠진 글 — 0개여야 한다
 const _linkTiles = ['인스타그램', '문의하기']; // home_grid.dart — 요약을 받으면 늘 있다
-const _reviewCta = '리뷰 남기기'; // home_screen.dart _ReviewStrip homeReviewButton
+/// 숫자 줄 리뷰 칸(home_grid.dart homeStatReviewKey, 낭독 「리뷰 4.8」 꼴 + 버튼). 평점이 없으면 숨는다 — 많아야 하나.
+final _reviewTile = find.byKey(homeStatReviewKey);
 const _completionLead = '프로필 완성도'; // home_screen.dart _ProfileNudge '프로필 완성도 $percent%'
 const _cohortLead = '첫 카드까지'; // cohort_wait_view.dart:208 '첫 카드까지 · $dayLabel'
 const _todayTitle = '오늘의 카드'; // today_cards_screen.dart:36 앱바
@@ -227,20 +230,25 @@ Future<void> _openSubmit(WidgetTester tester, String row) async {
 int _count(Finder finder) => finder.evaluate().length;
 
 final Map<String, Area1Case> area2Cases = {
-  // hero 글 · 참여 대학 · 링크 칸 둘 · 리뷰 띠 버튼 각 하나, 빠진 칸(숫자 3칸 · 이벤트 · 곧 열려요 · 에브리타임) 글 0, 19 대기 화면 글 0.
+  // hero 글 · 참여 대학 · 링크 칸 둘 각 하나, 리뷰 칸 많아야 하나(평점 없으면 0), 빠진 칸(이벤트 · 곧 열려요 · 에브리타임) 글 0, 19 대기 화면 글 0.
   'E-HOME-01': _session((tester, job) async {
     must(!await _homeLoaded(tester), '학교가 열렸는데 19 대기 화면이 보임');
-    final always = [..._heroLines, _heroCta, _campusTitle, ..._linkTiles, _reviewCta];
+    final always = [..._heroLines, _heroCta, _campusTitle, ..._linkTiles];
     final words = {for (final text in [...always, ..._goneLabels]) text: _inHome(find.text(text))};
-    final seen = await _sweep(tester, {...words, 'cohort': find.textContaining(_cohortLead, skipOffstage: false)});
+    final seen = await _sweep(tester, {
+      ...words,
+      'review': _inHome(_reviewTile),
+      'cohort': find.textContaining(_cohortLead, skipOffstage: false),
+    });
     for (final text in always) {
       must(seen[text] == 1, '"$text" ${seen[text]}개');
     }
+    must(seen['review']! <= 1, '리뷰 칸 ${seen['review']}개');
     must(_goneLabels.every((label) => seen[label] == 0), '빠진 칸 글 ${[for (final l in _goneLabels) seen[l]]}');
     must(seen['cohort'] == 0, '"$_cohortLead" 가 보임');
     return null;
   }),
-  // 홈 v3 에는 숫자 칸이 없다 — 앱은 링크 칸이 보이는지만 본다. /home/summary 숫자 · DB 맞추기는 PC 가 한다(옛 앱이 읽는 칸).
+  // 숫자 줄(가입자 수 · 매칭 성립 쌍 · 리뷰 칸)은 문턱 없이 화면에 보인다 — 앱은 링크 칸이 보이는지만 본다. 서버 /home/summary 값과 DB 계산값 맞추기는 PC 가 한다.
   'E-HOME-02': _session((tester, job) async {
     await _summary(tester);
     final seen = await _sweep(tester, {'links': _inHome(find.text(_linkTiles.first))});

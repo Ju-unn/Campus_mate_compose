@@ -34,6 +34,8 @@ import 'package:campus_mate/me/viewmodel/avatar_regen_pick_view_model.dart' show
 import 'package:campus_mate/profile/avatar/model/data/avatar_generation_outcome.dart';
 import 'package:campus_mate/profile/avatar/model/repository/avatar_repository_provider.dart';
 import 'package:campus_mate/profile/avatar/viewmodel/avatar_generation_view_model.dart';
+import 'package:campus_mate/referral/model/repository/referral_repository_provider.dart';
+import 'package:campus_mate/referral/view/invite_friends_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,6 +47,7 @@ import '../../chat/model/repository/fake_chat_repository.dart';
 import '../../friend_review/model/repository/fake_friend_review_repository.dart';
 import '../../matching/model/repository/fake_card_repository.dart';
 import '../../profile/avatar/model/repository/fake_avatar_repository.dart';
+import '../../referral/model/repository/fake_referral_repository.dart';
 import '../model/repository/fake_me_repository.dart';
 
 /// 사진 요청을 받기만 하고 답하지 않는 HttpClient. 테스트의 기본 HttpClient 는 400 을 돌려줘
@@ -97,6 +100,7 @@ MyProfile _profile({
     );
 
 final _list = find.byType(Scrollable).first;
+final _invite = find.widgetWithText(ProfileEntryRow, '친구 초대');
 final _preview = find.widgetWithText(ProfileEntryRow, '남이 보는 내 프로필 카드');
 final _manage = find.widgetWithText(ProfileEntryRow, '프로필 편집');
 final _received = find.widgetWithText(ProfileEntryRow, '친구들이 본 나');
@@ -153,6 +157,8 @@ void main() {
         chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
         // 지인 리뷰 칸(`Cux1p`)이 받은 · 쓴 리뷰 개수를 읽는다.
         friendReviewRepositoryProvider.overrideWithValue(FakeFriendReviewRepository()),
+        // 친구 초대 줄(`Gs6uV`)이 여는 16i 시트가 내 추천 코드를 읽는다.
+        referralRepositoryProvider.overrideWithValue(FakeReferralRepository()),
         // 히어로 학교 줄이 로고를 읽는다 — 덮지 않으면 Supabase 를 부르다 실패해 이름만 그린다.
         universityLogosProvider.overrideWith((ref) => const {'가나대학교': _logoUrl}),
       ],
@@ -397,7 +403,7 @@ void main() {
   });
 
   group('본문 — 히어로 자리 `nrcYh` [8,16,20,16] · 본문 `rcsgx` [24,16,40,16]', () {
-    testWidgets('히어로 위 8 · 좌우 16 · 328×360, 히어로 ↔ 입구 줄 44(20 + 24), 입구 두 줄 사이 12(`sx7MA`)', (tester) async {
+    testWidgets('히어로 위 8 · 좌우 16 · 328×360, 히어로 ↔ 친구 초대 줄 44(20 + 24) → 32 → 입구 두 줄(`sx7MA`, 사이 12)', (tester) async {
       usePenFrame(tester);
       await pump(tester);
 
@@ -406,17 +412,20 @@ void main() {
       final hero = tester.getRect(find.byType(ProfileHero));
       expect(hero.topLeft, Offset(16, top + 8));
       expect(hero.size, const Size(328, 360));
+      final invite = tester.getRect(_invite);
       final preview = tester.getRect(_preview);
       final manage = tester.getRect(_manage);
-      // pen 본문 y444 + 24 = 468.
-      expect(preview.top - hero.bottom, 44);
-      expect(preview.top - top, 468 - 56);
+      // pen 본문 y444 + 24 = 468 — 판 t5dirr 부터 그 첫 줄이 친구 초대 `Gs6uV` 다.
+      expect(invite.top - hero.bottom, 44);
+      expect(invite.top - top, 468 - 56);
+      // 본문 `f1q8p` 세로 gap 32.
+      expect(preview.top - invite.bottom, 32);
       expect(manage.top - preview.bottom, 12);
-      // 높이 84 는 최소값(§11.2) — 테스트 글꼴은 한글이 Pretendard 보다 넓어 두 노트가 두 줄로 내려간다.
-      expect((preview.left, preview.width), (16, 328));
-      expect((manage.left, manage.width), (16, 328));
-      expect(preview.height, greaterThanOrEqualTo(84));
-      expect(manage.height, greaterThanOrEqualTo(84));
+      // 높이 84 는 최소값(§11.2) — 테스트 글꼴은 한글이 Pretendard 보다 넓어 노트가 두 줄로 내려간다.
+      for (final row in [invite, preview, manage]) {
+        expect((row.left, row.width), (16, 328));
+        expect(row.height, greaterThanOrEqualTo(84));
+      }
     });
 
     testWidgets('본문 아래 40 — 끝까지 스크롤하면 지인 리뷰 칸 끝("리뷰 쓰기" 줄 H9STF)과 알약 사이 40(pen `AjQZo` 본문 아래 40 + 하단 여백 98)', (tester) async {
@@ -445,6 +454,33 @@ void main() {
         expect(await tester.binding.handlePopRoute(), isTrue);
         await tester.pumpAndSettle();
       }
+    });
+  });
+
+  // 사용자 결정 12-12 — 설정 "친구 초대" 줄은 그대로 두고 화면 15 맨 위에도 입구를 하나 더 둔다(판 t5dirr 화면 `BU4tF`).
+  group('친구 초대 줄 `Gs6uV`', () {
+    testWidgets('"친구 초대" / "내 추천 코드를 친구에게 보내요" · 3D users 32 · 흰 바탕(emphasis 아님)', (tester) async {
+      usePenFrame(tester);
+      await pump(tester);
+
+      final row = tester.widget<ProfileEntryRow>(_invite);
+      expect((row.note, row.emphasis), ('내 추천 코드를 친구에게 보내요', false));
+      final image = tester.widget<Icon3d>(find.descendant(of: _invite, matching: find.byType(Icon3d)));
+      // 원 `zdZqS` 안 ui-3d-users 32 — 마스코트 미리 보기 `I5Dw4` 와 같은 32.
+      expect((image.icon, image.size), (AppIcon3d.users, 32.0));
+      final surface = tester.widget<Material>(find.descendant(of: _invite, matching: find.byType(Material)).first);
+      expect(surface.color, AppColors.canvas);
+    });
+
+    testWidgets('누르면 설정 줄과 같은 16i 친구 초대 시트가 열린다', (tester) async {
+      usePenFrame(tester);
+      await pump(tester);
+
+      await tester.tap(_invite);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(InviteFriendsSheet), findsOneWidget);
+      expect(find.text('K7QMX2'), findsOneWidget);
     });
   });
 
@@ -481,7 +517,7 @@ void main() {
       usePenFrame(tester);
       await pump(tester);
 
-      for (final row in [_preview, _manage]) {
+      for (final row in [_invite, _preview, _manage]) {
         final ink = find.descendant(of: row, matching: find.byType(InkWell));
         final painter = find.ancestor(of: ink, matching: find.byType(Material)).first;
         expect(tester.getSize(painter), tester.getSize(row));
