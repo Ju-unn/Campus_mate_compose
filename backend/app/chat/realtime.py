@@ -11,9 +11,14 @@ from collections.abc import Iterable
 
 import httpx
 
+from app.core.logs import show_info
+
 logger = logging.getLogger(__name__)
+show_info(logger)
 
 # 메시지 보내기 · 읽음 요청 안에서 기다린다. 이보다 늦으면 이벤트를 버린다 — 푸시와 폴링이 받쳐 준다.
+# 전송 단계 예외(httpx.TransportError: 연결 · 읽기 시간 초과, 끊김)면 한 번만 다시 보낸다(12-12): 12-03~12 읽음 쏘기 약 1% 가 쉬던 뒤 첫 요청에서 이 시간에 걸렸고
+# 그 요청은 Supabase 로그에 아예 없었다 — 묶인 첫 요청만 문제라 다시 보내면 붙는다. 최악 약 두 배를 기다린다.
 TIMEOUT_SECONDS = 1.5
 
 
@@ -36,11 +41,14 @@ class Broadcaster:
                     for profile_id in profile_ids]
         if not messages or not self._url or not self._key or self._gave_up:
             return
+        first_failure = None
         try:
-            response = await self._client.post(
-                self._url, json={"messages": messages}, timeout=TIMEOUT_SECONDS,
-                headers={"apikey": self._key, "Authorization": f"Bearer {self._key}"},
-            )
+            try:
+                response = await self._post(messages)
+            except httpx.TransportError as exc:  # 응답을 받은 실패(non-2xx)는 다시 보내지 않는다.
+                # read_retry 는 POST 를 다시 보내지 않지만 여기는 된다 — 앱이 이벤트를 id · 시각으로 걸러 두 번 와도 같다.
+                first_failure = type(exc).__name__
+                response = await self._post(messages)
         except Exception as exc:
             # str(exc) 에는 주소(프로젝트 ref)가 들어 있을 수 있다 — 예외 이름만 남긴다.
             logger.warning("실시간 쏘기 실패 event=%s %s", event, type(exc).__name__)
@@ -49,3 +57,12 @@ class Broadcaster:
         if not response.is_success:
             logger.warning("실시간 쏘기 실패 event=%s status=%s", event, response.status_code)
             self._gave_up = self._give_up_after_failure
+            return
+        if first_failure:
+            logger.info("실시간 쏘기 다시 보내 성공 event=%s 첫 실패=%s", event, first_failure)
+
+    async def _post(self, messages: list[dict]) -> httpx.Response:
+        return await self._client.post(
+            self._url, json={"messages": messages}, timeout=TIMEOUT_SECONDS,
+            headers={"apikey": self._key, "Authorization": f"Bearer {self._key}"},
+        )
