@@ -4,7 +4,10 @@
 """
 
 import contextlib
+import hashlib
+import hmac
 import http.client
+import importlib.util
 import json
 import os
 import queue
@@ -20,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -279,6 +282,29 @@ def service_key():
     ).stdout.strip()
 
 
+def identity_key():
+    """서버 신원 해시 키(Secret Manager `identity-hmac-key`) — 전화 인증 줄의 번호 해시에만 쓰고 메모리에만 둔다.
+    로컬 시험이면 운영 키를 받으러 가지 않고 멈춘다(로컬 서버는 보통 문자 인증을 끄고 돌아 이 키가 필요 없다)."""
+    require_cloud('신원 해시 키(Secret Manager)')
+    return subprocess.run(
+        ['gcloud', 'secrets', 'versions', 'access', 'latest', '--secret=identity-hmac-key'],
+        **TEXT, check=True, shell=True,  # 윈도는 gcloud 가 .cmd 라 shell 로 부른다
+    ).stdout.strip()
+
+
+def phone_hmac(key, raw):
+    """04-1 번호 [raw] 의 해시(bytea `\\x…`) — 서버 basic-info 와 같은 값. 번호 모양은 서버 파일(profile_onboarding/phone_number.py,
+    표준 라이브러리만 씀)의 to_signup_e164 를 그대로 불러 맞춘다(`+82` + 앞 0 뺀 숫자). HMAC 은 signup_policy.hash_phone 과 같은 한 줄 —
+    그 파일은 httpx 를 불러 하네스가 못 읽는다. 같은 값인지는 test_factory_flow 가 서버 함수와 견준다."""
+    spec = importlib.util.spec_from_file_location('server_phone_number', ROOT / 'backend' / 'app' / 'profile_onboarding' / 'phone_number.py')
+    server = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(server)
+    e164 = server.to_signup_e164(raw)
+    if e164 is None:
+        raise Blocked('가입 번호 규칙(to_signup_e164)에 안 맞는 번호 — 서버가 phone_number_invalid 로 거절한다')
+    return f'\\x{hmac.new(key.encode(), e164.encode(), hashlib.sha256).hexdigest()}'
+
+
 class Reply(tuple):
     """(상태 코드, 본문) — 둘로 풀어 쓰고, 응답 헤더는 [headers](소문자 키)로 본다(X-Account-Status 같은 가설)."""
 
@@ -388,6 +414,7 @@ PHOTO = ROOT / 'e2e' / 'fixtures' / 'mascot-male.png'  # 실제 사람 사진 �
 REFERRAL_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'  # generate_referral_code() 와 같은 32글자(0 · O · 1 · I 뺌, 20260928010000)
 _CODE_TRIES = 5  # 그 함수도 다섯 번까지 다시 뽑는다
 TEST_REGION, TEST_UNIVERSITY = 'e2e', '테스트대학'  # 시험 대학 행(이름 · 지역) — urllib 은 한글 주소를 못 보내 이름은 quote 해서 싣는다
+IDENTITY_KEY_VERSION = 1  # 서버 signup_policy.IDENTITY_KEY_VERSION — phone_verifications.phone_hmac_key_version
 PRIVATE_KEY_ENV = 'PHONE_ENCRYPTION_KEY'  # 실명 · 카톡 아이디 암호화 키(서버 설정과 같은 이름) — 환경 변수로만 받는다. e2e.env 는 앱 빌드에 들어가서 안 된다
 
 
@@ -602,6 +629,8 @@ def _write_atomic(path, text):
 class Run:
     """한 묶음 실행 — 결과는 `<out>/results.jsonl` 한 줄씩(pass · fail · blocked · known · skip)."""
 
+    _identity = None  # 신원 해시 키 — 처음 전화 인증 줄을 넣을 때 한 번 받아 메모리에만(_verify_phone)
+
     def __init__(self, out, build, revision=None, cfg=None, key=None):
         self.out = Path(out)
         self.out.mkdir(parents=True, exist_ok=True)
@@ -769,6 +798,21 @@ class Run:
         return rest(self.cfg, self.key, 'POST', 'profile_avatars',
                     {'profile_id': account['id'], 'storage_path': path, 'status': status})
 
+    def _verify_phone(self, account, raw):
+        """04-1 이 phone_not_verified 면 문자 인증이 끝난 줄 하나를 서비스 키로 넣는다 — 시험 계정에는 문자를 보내지 않는다.
+        서버 check_verified_phone_number 가 보는 칸: 같은 계정 · 같은 번호 해시 · 키 버전 · 30분 안의 verified_at · used_at 없음.
+        code_hash 는 verified_needs_code 제약 때문에 임의 32바이트. 메모에는 상태 · 코드만 싣는다(실패 행에 해시가 실려 온다)."""
+        if self._identity is None:
+            self._identity = identity_key()
+        now = datetime.now(timezone.utc)
+        row = {'profile_id': account['id'], 'phone_hmac': phone_hmac(self._identity, raw),
+               'phone_hmac_key_version': IDENTITY_KEY_VERSION, 'code_hash': f'\\x{secrets.token_hex(32)}',
+               'sent_at': now.isoformat(), 'expires_at': (now + timedelta(minutes=3)).isoformat(), 'attempts': 0,
+               'verified_at': now.isoformat(), 'used_at': None}
+        status, body = rest(self.cfg, self.key, 'POST', 'phone_verifications', row)
+        if status >= 300:
+            raise Blocked(f"phone_verifications {status} {(body.get('code') if isinstance(body, dict) else None) or ''}".rstrip())
+
     def _step(self, step, account, token, basic=None, academic_status='undergraduate'):
         on = lambda path, body: api(self.cfg, 'POST', f'/profile-onboarding/{path}', token, body)
         if step == 'consented':
@@ -777,7 +821,11 @@ class Run:
             reply = api(self.cfg, 'POST', '/school-info', token,
                         {'department': '컴퓨터공학과', 'student_number': '21', 'academic_status': academic_status})
         elif step == 'basic':
-            reply = on('basic-info', {**basic_info(), **(basic or {})})
+            body = {**basic_info(), **(basic or {})}
+            reply = on('basic-info', body)
+            if isinstance(reply[1], dict) and reply[1].get('code') == 'phone_not_verified':  # 문자 인증 필수 서버
+                self._verify_phone(account, body['phone_number'])
+                reply = on('basic-info', body)
         elif step == 'kakao':
             reply = on('kakao-id', {'kakao_id': f"e2e{account['n']}"})
         elif step == 'photos':
