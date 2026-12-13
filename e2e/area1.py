@@ -100,7 +100,7 @@ def _find_user(run, email):
 
 
 def _test_university(run):
-    """시험 메일 도메인에 등록된 학교 — 계정 공장이 프로필에 넣는 학교와 같다(tools.e2e_university)."""
+    """시험 대학(region_group 'e2e' 한 곳) — 계정 공장이 프로필에 넣는 학교와 같다(tools.e2e_university)."""
     return tools.e2e_university(run.cfg, run.key)
 
 
@@ -264,7 +264,7 @@ def gate_20(run):
     if status >= 300:
         raise Blocked(f'옛 판 동의 넣기 {status} {body}')
     reply = _api(run, 'POST', '/school-info', account['token'],
-                 {'department': '컴퓨터공학과', 'student_number': '21'})
+                 {'department': '컴퓨터공학과', 'student_number': '21', 'academic_status': 'undergraduate'})
     if reply[0] >= 300:
         raise Blocked(f'학과 저장 {reply[0]} {reply[1]}')
     check.reply('다음 단계', _api(run, 'GET', '/profile-onboarding/next-step', account['token']), 403, CONSENT_REQUIRED)
@@ -298,7 +298,7 @@ def gate_51(run):
     check = Check()
     account = run.account('consented')
     check.reply('학과 저장', _api(run, 'POST', '/school-info', account['token'],
-                                {'department': '컴퓨터공학과', 'student_number': '21'}), 200)
+                                {'department': '컴퓨터공학과', 'student_number': '21', 'academic_status': 'undergraduate'}), 200)
     rows = _rows(run, f"profiles?id=eq.{account['id']}&select=major")
     check.that(rows and rows[0]['major'] == '컴퓨터공학과', f'major {rows}')
     return check.result()

@@ -548,7 +548,7 @@ class PollLedgerTest(Base):
 class CleanupTest(Base):
     def test_moved_account_goes_back_to_the_test_school_even_when_a_check_fails(self):
         fake = Fake([
-            ('GET', 'university_email_domains', lambda b, u: Reply(200, [{'university_id': 'TEST-U'}])),
+            ('GET', 'universities?region_group=eq.e2e&name=eq.', lambda b, u: Reply(200, [{'id': 'TEST-U'}])),
             ('GET', 'universities?region_group=eq.seoul', lambda b, u: Reply(200, [{'id': 'SEOUL-U'}])),
             ('GET', '/matching/candidates', lambda b, u: Reply(200, {'candidates': []})),
         ])
