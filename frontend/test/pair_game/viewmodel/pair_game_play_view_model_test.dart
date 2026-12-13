@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:campus_mate/chat/model/repository/chat_repository_provider.dart';
 import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/common/result.dart';
+import 'package:campus_mate/me/model/repository/me_repository_provider.dart';
+import 'package:campus_mate/me/viewmodel/my_profile_provider.dart';
 import 'package:campus_mate/pair_game/model/data/pair_game_question.dart';
 import 'package:campus_mate/pair_game/model/data/pair_game_state.dart';
 import 'package:campus_mate/pair_game/viewmodel/pair_game_play_view_model.dart';
@@ -10,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../chat/model/repository/fake_chat_repository.dart';
+import '../../me/model/repository/fake_me_repository.dart';
 
 const _questions = [
   PairGameQuestion(id: 101, topic: 'date', optionA: '밥', optionB: '카페'),
@@ -195,6 +198,26 @@ void main() {
     expect(stateOf(container).submitting, isFalse);
   });
 
+  // 고르는 사이 방에 더 쓸 수 없게 됐다(서버 _guard_writable). 답은 하나도 저장되지 않았다 — 닫힌 게임처럼 방으로 돌아가
+  // 머리말을 다시 읽으면 방이 닫힌 카드 · 잠긴 입력창을 보인다. 문제 화면에 남으면 다시 보내도 같은 409 다.
+  for (final (why, text) in [
+    ('상대가 나갔거나 정지됐다', '상대가 대화를 나갔어요'),
+    ('차단 등으로 대화가 닫혔다', '종료된 대화예요'),
+    ('내가 다른 기기에서 나갔다', '이미 나간 대화예요'),
+  ]) {
+    test('보냈더니 $why($text, 409)면 실패를 띄우지 않고 방으로 돌아간다', () async {
+      repository.pairGameSubmitResult = FailureResult(ServerRejectedFailure(text));
+      final container = containerFor();
+      await chooseAll(container, ['a', 'a', 'a', 'a', 'a']);
+
+      await viewModel(container).submit();
+
+      expect(stateOf(container).partnerStarted, isTrue);
+      expect(stateOf(container).failure, isNull);
+      expect(stateOf(container).submitting, isFalse);
+    });
+  }
+
   test('화면을 닫은 뒤 늦게 온 응답은 버린다', () async {
     final container = ProviderContainer(overrides: [chatRepositoryProvider.overrideWithValue(repository)]);
     container.listen(pairGamePlayViewModelProvider('m1'), (_, _) {});
@@ -206,5 +229,48 @@ void main() {
     repository.holdPairGameSubmit!.complete();
 
     await expectLater(pending, completes);
+  });
+
+  group('내가 마지막으로 끝낸 뒤 하트 칩 잔액', () {
+    PairGameState finished(int myHearts) => PairGameState(
+          status: PairGameStatus.finished,
+          startedByMe: false,
+          expiresAt: DateTime.utc(2026, 12, 15),
+          result: PairGameResult(sameCount: 3, same: const [], myHearts: myHearts),
+        );
+
+    /// 홈 하트 칩이 잔액을 이미 한 번 읽은 상태에서 마지막 답을 보낸다. 보낸 뒤 내 프로필 조회 수를 돌려준다.
+    Future<int> submitThenProfileCalls() async {
+      final me = FakeMeRepository(const Success(savedOnboardingProfile));
+      final container = ProviderContainer(
+        overrides: [chatRepositoryProvider.overrideWithValue(repository), meRepositoryProvider.overrideWithValue(me)],
+      );
+      addTearDown(container.dispose);
+      container.listen(pairGamePlayViewModelProvider('m1'), (_, _) {});
+      await container.read(myProfileProvider.future);
+      await chooseAll(container, ['a', 'b', 'a', 'b', 'a']);
+      await viewModel(container).submit();
+      await container.read(myProfileProvider.future);
+      return me.calls;
+    }
+
+    test('끝나서 하트를 받았으면 내 프로필을 다시 읽는다 — 홈 칩 잔액이 바로 맞는다', () async {
+      repository.pairGameSubmitResult = Success(finished(5));
+      expect(await submitThenProfileCalls(), 2, reason: '하트가 들어왔으니 GET /me/profile 을 한 번 더 부른다');
+    });
+
+    test('끝났어도 받은 하트가 0 개(주간 한도)면 다시 읽지 않는다', () async {
+      repository.pairGameSubmitResult = Success(finished(0));
+      expect(await submitThenProfileCalls(), 1);
+    });
+
+    test('먼저 시작해 아직 안 끝났으면 다시 읽지 않는다', () async {
+      expect(await submitThenProfileCalls(), 1);
+    });
+
+    test('보내기 실패면 다시 읽지 않는다', () async {
+      repository.pairGameSubmitResult = const FailureResult(ServerUnavailableFailure());
+      expect(await submitThenProfileCalls(), 1);
+    });
   });
 }

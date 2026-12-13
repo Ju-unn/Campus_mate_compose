@@ -98,7 +98,28 @@ void main() {
     expect(refreshedBy({'route': 'daily_card'}), ['today']);
   });
 
-  test('새 메시지 알림은 대화 목록만 다시 읽는다', () {
+  // 12-13 우리 통할까? 결과 하트는 채팅 푸시로 온다 — 방 밖에 있을 때 홈 칩이 옛 잔액으로 남지 않게 한다.
+  test('새 메시지 알림은 하트 잔액(내 프로필)도 다시 읽는다', () async {
+    var profileReads = 0;
+    final chatContainer = ProviderContainer(overrides: [
+      conversationsViewModelProvider.overrideWith(_Conversations.new),
+      myProfileProvider.overrideWith((ref) {
+        profileReads++;
+        return Completer<Result<MyProfile>>().future;
+      }),
+    ]);
+    addTearDown(chatContainer.dispose);
+    chatContainer.listen(myProfileProvider, (_, _) {});
+    await pumpEventQueue();
+
+    refreshForPush(chatContainer.read, {'route': 'chat', 'match_id': 'm1'},
+        invalidate: chatContainer.invalidate, exists: chatContainer.exists);
+    await pumpEventQueue();
+
+    expect(profileReads, 2);
+  });
+
+  test('새 메시지 알림은 목록 중 대화 목록만 다시 읽는다', () {
     expect(refreshedBy({'route': 'chat', 'match_id': 'm1'}), ['conversations']);
   });
 
