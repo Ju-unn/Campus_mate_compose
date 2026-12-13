@@ -1,6 +1,7 @@
 import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/fortune/model/data/fortune_today.dart';
 import 'package:campus_mate/fortune/model/repository/fortune_repository_provider.dart';
+import 'package:campus_mate/me/viewmodel/my_profile_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// 홈 카드와 깨기 · 결과 화면이 같이 본다 — 깨고 돌아오면 홈 카드가 바로 ② 상태다. 홈 요약처럼 autoDispose 가 아니다 —
@@ -45,7 +46,11 @@ class FortuneViewModel extends Notifier<FortuneState> {
     final result = await ref.read(fortuneRepositoryProvider).open();
     if (!ref.mounted) return;
     state = result.when(
-      onSuccess: (today) => FortuneState(today: today),
+      onSuccess: (today) {
+        // 하트가 들어왔다 — 홈 칩 · 하트 스토어 · 설정이 읽는 잔액(내 프로필)을 다시 읽게 한다. 0개면 부르지 않는다.
+        if (today.heartsGranted > 0) ref.invalidate(myProfileProvider);
+        return FortuneState(today: today);
+      },
       onFailure: (failure) => FortuneState(today: state.today, failure: failure),
     );
   }
