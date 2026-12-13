@@ -25,7 +25,7 @@ import 'package:campus_mate/matching/view/profile_avatar_header.dart';
 import 'package:campus_mate/me/model/data/my_profile.dart';
 import 'package:campus_mate/me/model/repository/me_repository_provider.dart';
 import 'package:campus_mate/me/view/card_preview_screen.dart';
-import 'package:campus_mate/me/view/edit_app_bar.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/me/view/me_load_error.dart';
 import 'package:campus_mate/profile/onboarding/model/data/profile_enums.dart';
 import 'package:campus_mate/safety/view/revealed_profile_parts.dart';

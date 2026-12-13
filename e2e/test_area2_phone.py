@@ -22,8 +22,9 @@ def _counted(total):
     return lambda b, u: Reply(200, [], {'Content-Range': f'0-0/{total}'})
 
 
-def _summary(delivered=0, signups=0, conversations=0):
-    return lambda b, u: Reply(200, {'delivered_cards': delivered, 'signups': signups, 'conversations_started': conversations})
+def _summary(delivered=0, signups=0, conversations=0, matches=0):
+    return lambda b, u: Reply(200, {'delivered_cards': delivered, 'signups': signups, 'conversations_started': conversations,
+                                    'matches': matches})
 
 
 def _neutral(**over):
@@ -34,6 +35,8 @@ def _neutral(**over):
         'cards': ('GET', 'daily_cards?', _counted(0)),
         'active': ('GET', 'profiles?select=id&status', _counted(0)),
         'talks': ('GET', 'messages.kind=eq.text', _counted(0)),
+        # 매칭 전체 세기 — `select=id&` 라 대화 시작 질의(`select=id,messages!inner…`)와 섞이지 않는다.
+        'matched': ('GET', 'matches?select=id&', _counted(0)),
         'summary': ('GET', '/home/summary', _summary()),
         'code': ('GET', 'select=referral_code', lambda b, u: Reply(200, [{'referral_code': CODE}])),
         'materials': ('GET', 'select=mbti', lambda b, u: Reply(200, [{
@@ -133,13 +136,13 @@ class HomeOpenTest(PhoneBase):
 
 
 class HomeStatsTest(PhoneBase):
-    def stats(self, cards, active, talks, summary=None):
+    def stats(self, cards, active, talks, summary=None, matched=0, **over):
         return _neutral(cards=('GET', 'daily_cards?', _counted(cards)), active=('GET', 'profiles?select=id&status', _counted(active)),
-                        talks=('GET', 'messages.kind=eq.text', _counted(talks)),
-                        summary=('GET', '/home/summary', summary or _summary(cards, active, talks)))
+                        talks=('GET', 'messages.kind=eq.text', _counted(talks)), matched=('GET', 'matches?select=id&', _counted(matched)),
+                        summary=('GET', '/home/summary', summary or _summary(cards, active, talks, matched)), **over)
 
-    def test_home_02_screen_has_no_numbers_so_only_summary_and_db_are_matched(self):
-        # 홈 v3(11-12): 숫자 칸이 화면에서 빠졌다 — 앱은 pass 만 말하고, 숫자는 /home/summary 와 DB 로만 맞춘다.
+    def test_home_02_app_says_pass_and_numbers_are_matched_as_summary_against_db(self):
+        # 숫자 줄은 문턱 없이 화면에 보인다 — 앱은 pass 만 말하고, 숫자는 서버 /home/summary 값과 DB 계산값으로 맞춘다(0 도 같으면 pass).
         self.assertEqual(self.attempt('E-HOME-02', FakePhone({'result': 'pass'}), self.stats(1234, 56, 7))[0], 'pass')
         self.assertEqual(self.attempt('E-HOME-02', FakePhone({'result': 'pass'}), self.stats(0, 0, 0))[0], 'pass')
 
@@ -153,12 +156,9 @@ class HomeStatsTest(PhoneBase):
         self.assertEqual(result, 'fail')
         self.assertIn('/home/summary', note)
 
-    def test_home_02_below_the_signup_threshold_the_server_hides_the_numbers_and_the_screen_shows_the_empty_panel(self):
+    def test_home_02_zeros_from_the_server_fail_even_with_few_signups(self):
+        # 가입 수 기준(300)이 없어졌다(2026-12-12) — 가입이 적어도 서버가 0 을 주면 DB 와 어긋난 것이다.
         fake = self.stats(1234, 56, 7, summary=_summary(0, 0, 0))
-        self.assertEqual(self.attempt('E-HOME-02', FakePhone({'result': 'pass', 'empty': True}), fake)[0], 'pass')
-
-    def test_home_02_zeros_from_the_server_fail_once_signups_reach_the_threshold(self):
-        fake = self.stats(1234, area2_phone.HOME_STATS_MIN_SIGNUPS, 7, summary=_summary(0, 0, 0))
         result, note = self.attempt('E-HOME-02', FakePhone({'result': 'pass', 'empty': True}), fake)
         self.assertEqual(result, 'fail')
         self.assertIn('/home/summary', note)
@@ -169,8 +169,43 @@ class HomeStatsTest(PhoneBase):
         fake.rules = [(m, piece, lambda b, u, answer=answer: (urls.append(u), answer(b, u))[1]) for m, piece, answer in fake.rules]
         self.attempt('E-HOME-02', FakePhone({'result': 'pass', 'empty': True}), fake)
         self.assertTrue(any('/rest/v1/daily_cards?' in u for u in urls))
-        self.assertTrue(any('/rest/v1/profiles?select=id&status=eq.active' in u for u in urls))
+        # 가입 수 = active · pending · withdrawn(home_stats 20261212100000 판, suspended 제외)
+        self.assertTrue(any('/rest/v1/profiles?select=id&status=in.(active,pending,withdrawn)' in u for u in urls))
         self.assertTrue(any('/rest/v1/matches?' in u and 'messages!inner' in u and 'messages.kind=eq.text' in u for u in urls))
+        # 시험 학교 사람이 없으면 빼기 조건을 붙이지 않는다 — 빈 not.in.() 을 보내지 않는다.
+        self.assertFalse(any('not.in' in u for u in urls))
+
+    def test_home_02_leaves_out_test_school_people_the_way_home_stats_does(self):
+        # home_stats 는 시험 학교(region_group 'e2e') 사람을 뺀다 — 카드는 받은 사람, 가입은 그 사람, 매칭은 양쪽 어느 쪽이든.
+        urls = []
+        people = ('GET', 'universities.region_group=eq.e2e', lambda b, u: Reply(200, [{'id': 'e2e-1'}, {'id': 'e2e-2'}]))
+        fake = _neutral(people=people, cards=('GET', 'daily_cards?', _counted(0)), active=('GET', 'profiles?select=id&status', _counted(0)),
+                        talks=('GET', 'messages.kind=eq.text', _counted(0)))
+        fake.rules = [(m, piece, lambda b, u, answer=answer: (urls.append(u), answer(b, u))[1]) for m, piece, answer in fake.rules]
+        self.attempt('E-HOME-02', FakePhone({'result': 'pass', 'empty': True}), fake)
+        excluded = 'not.in.(e2e-1,e2e-2)'
+        self.assertTrue(any('/rest/v1/profiles?' in u and 'universities!inner()' in u for u in urls if 'region_group=eq.e2e' in u))
+        self.assertTrue(any('/rest/v1/daily_cards?' in u and f'owner_id={excluded}' in u for u in urls))
+        self.assertTrue(any('status=in.(active,pending,withdrawn)' in u and f'id={excluded}' in u for u in urls))
+        self.assertTrue(any('/rest/v1/matches?' in u and f'profile_a={excluded}' in u and f'profile_b={excluded}' in u for u in urls))
+
+    def test_home_02_matches_are_counted_without_test_school_people_and_compared_with_the_server(self):
+        # home_stats().matches = 말풍선과 상관없이 양쪽 다 시험 학교가 아닌 매칭(20261212131000). 서버 값이 DB 와 다르면 fail.
+        urls = []
+        people = ('GET', 'universities.region_group=eq.e2e', lambda b, u: Reply(200, [{'id': 'e2e-1'}, {'id': 'e2e-2'}]))
+        fake = self.stats(3, 2, 1, matched=4, summary=_summary(3, 2, 1, 5), people=people)
+        fake.rules = [(m, piece, lambda b, u, answer=answer: (urls.append(u), answer(b, u))[1]) for m, piece, answer in fake.rules]
+        result, note = self.attempt('E-HOME-02', FakePhone({'result': 'pass', 'empty': True}), fake)
+        self.assertEqual(result, 'fail')
+        self.assertIn('/home/summary', note)
+        excluded = 'not.in.(e2e-1,e2e-2)'
+        # 서버 값이 DB 와 다르면 하네스가 DB 를 한 번 더 센다 — 질의는 여러 번이어도 모양은 같아야 한다.
+        matched = [u for u in urls if '/rest/v1/matches?select=id&' in u]
+        self.assertTrue(matched)
+        for url in matched:
+            self.assertIn(f'profile_a={excluded}', url)
+            self.assertIn(f'profile_b={excluded}', url)
+            self.assertNotIn('messages', url)
 
     def test_home_02_missing_count_header_is_blocked(self):
         fake = _neutral(cards=('GET', 'daily_cards?', lambda b, u: Reply(200, [])))

@@ -98,11 +98,9 @@ void main() {
   });
 
   HomeSummary summaryWith(CohortWait? cohort) => HomeSummary(
-    deliveredCards: 10,
     signups: 20,
-    conversationsStarted: 3,
+    matches: 3,
     reviewRating: 4.8,
-    reviewCount: 143,
     campuses: const ['가람대'],
     profileCompletionPercent: 60,
     cohort: cohort,

@@ -74,6 +74,7 @@ import 'package:campus_mate/me/view/my_photos_screen.dart';
 import 'package:campus_mate/me/view/my_profile_screen.dart';
 import 'package:campus_mate/me/view/profile_edit_screen.dart';
 import 'package:campus_mate/me/view/profile_manage_screen.dart';
+import 'package:campus_mate/pair_game/view/pair_game_play_screen.dart';
 import 'package:campus_mate/profile/onboarding/model/repository/onboarding_repository.dart';
 import 'package:campus_mate/profile/onboarding/model/data/onboarding_step.dart';
 import 'package:campus_mate/profile/basic/view/acquisition_screen.dart';
@@ -737,6 +738,7 @@ void main() {
     // 그 목록 · 홈으로 돌려보낸다 — 푸시 `match_id` · 바깥에서 만든 주소의 엉뚱한 값이 화면을 거쳐 서버 경로에 실리지 않는다.
     for (final (path, fallback) in <(String, String)>[
       ('${AppRoutes.chatRoom}/m1', AppRoutes.conversations),
+      ('${AppRoutes.chatRoom}/m1${AppRoutes.pairGame}', AppRoutes.conversations),
       ('${AppRoutes.cardDetail}/card-1', AppRoutes.today),
       ('${AppRoutes.acceptanceDetail}/card-7', AppRoutes.conversations),
       ('${AppRoutes.sentRequestProfile}/card-8', AppRoutes.conversations),
@@ -771,6 +773,15 @@ void main() {
         expect(router.state.matchedLocation, path);
       });
     }
+
+    testWidgets('UUID id 의 우리 통할까? 경로는 그 방의 문제 화면을 연다', (tester) async {
+      final router = await pumpRouter(tester);
+
+      router.go('${AppRoutes.chatRoom}/$_matchId${AppRoutes.pairGame}');
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<PairGamePlayScreen>(find.byType(PairGamePlayScreen)).matchId, _matchId);
+    });
 
     // 경로가 없을 때는 14b 버튼이 go_router 오류 화면으로 떨어졌다.
     testWidgets('채팅방 14b "상대 프로필 보기" 를 누르면 14c 가 열리고, 뒤로가면 방으로 돌아온다', (tester) async {

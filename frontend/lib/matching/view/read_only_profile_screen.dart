@@ -8,7 +8,7 @@ import 'package:campus_mate/matching/view/card_detail_screen.dart';
 import 'package:campus_mate/matching/view/profile_avatar_header.dart';
 import 'package:campus_mate/matching/viewmodel/acceptance_detail_view_model.dart';
 import 'package:campus_mate/matching/viewmodel/card_detail_view_model.dart';
-import 'package:campus_mate/me/view/edit_app_bar.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

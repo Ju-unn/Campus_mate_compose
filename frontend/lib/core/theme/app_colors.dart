@@ -117,9 +117,6 @@ abstract final class AppColors {
   /// 신고 버튼 글자 — 투표 카드 · 지인 리뷰 카드 (pen `Wwsmw` · `o1niSD`)
   static const Color reportLabel = Color(0xFF6E5861);
 
-  /// 홈 리뷰 띠 바탕 (pen `L7wKi`)
-  static const Color reviewStripSurface = Color(0xFFFFF8EC);
-
   /// 홈 프로필 안내 진행 막대 테두리 (pen `v8D23`)
   static const Color profileNudgeTrackEdge = Color(0x40D8C8D9);
 

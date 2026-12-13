@@ -11,13 +11,16 @@ import 'package:flutter/services.dart';
 /// 상대가 나간 방에서는 이 위젯 자리가 안내 한 줄로 바뀐다(결정 7) — 여기에 비활성 칸을
 /// 남겨 두지 않는다. 눌러도 아무 일 없는 칸이 제일 나쁘다.
 class ChatInputBar extends StatefulWidget {
-  const ChatInputBar({required this.onSend, required this.isSending, super.key});
+  const ChatInputBar({required this.onSend, required this.isSending, this.onGame, super.key});
 
   /// 보냈으면 true. false 면 비웠던 글을 입력칸에 되돌린다 — 인터넷이 끊겨도 다시 쓰지 않게(결함 A4).
   final Future<bool> Function(String body) onSend;
 
   /// 보내는 동안 버튼만 잠근다. 낙관적 갱신은 하지 않는다 — 되돌리는 코드가 더 길다.
   final bool isSending;
+
+  /// 우리 통할까? 게임 버튼(pen bLB73 `THwC2`)을 누르면. null 이면 버튼을 그리지 않는다(방을 아직 못 읽음).
+  final VoidCallback? onGame;
 
   @override
   State<ChatInputBar> createState() => _ChatInputBarState();
@@ -61,6 +64,10 @@ class _ChatInputBarState extends State<ChatInputBar> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            if (widget.onGame case final onGame?) ...[
+              _GameButton(onPressed: onGame),
+              const SizedBox(width: AppSpacing.xs),
+            ],
             Expanded(
               child: ConstrainedBox(
                 // pen dT2J7 48 은 InputDecorator 최소 높이(누름칸 48)가 채운다 — 한 줄 글은 가운데, 줄이 늘면 120 까지.
@@ -131,6 +138,35 @@ TextInputFormatter codePointLimitFormatter(int max) {
     final offset = newValue.selection.end.clamp(0, text.length);
     return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: offset));
   });
+}
+
+/// 우리 통할까? 게임 버튼(pen bLB73 `THwC2` 40×40 알약 primary-wash, 아이콘 `Hk1cY` gamepad-2 20 primary).
+class _GameButton extends StatelessWidget {
+  const _GameButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: context.l10n.pairGameTitle,
+      // 원을 버튼 자신의 Material 이 칠해야 눌림 효과가 입력 바와 함께 움직인다(COMMON §4-2).
+      child: Material(
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        color: AppColors.primaryWash,
+        child: InkWell(
+          onTap: onPressed,
+          child: const SizedBox(
+            width: 40,
+            height: 40,
+            child: Icon(AppIcons.game, size: 20, color: AppColors.primary),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// 원형 40dp 전송 버튼(pen `S64lvQ`).

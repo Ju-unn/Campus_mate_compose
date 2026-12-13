@@ -13,11 +13,9 @@ import '../../home/model/repository/fake_home_repository.dart';
 /// 출시 전 막기 — 라우터가 듣는 "학교 오픈 전(코호트 대기)인가". 값은 홈 요약이 정한다.
 void main() {
   HomeSummary summaryWith(CohortWait? cohort) => HomeSummary(
-        deliveredCards: 0,
         signups: 0,
-        conversationsStarted: 0,
+        matches: 0,
         reviewRating: 0,
-        reviewCount: 0,
         campuses: const [],
         profileCompletionPercent: 60,
         cohort: cohort,

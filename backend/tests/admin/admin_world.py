@@ -199,6 +199,8 @@ class AdminWorld:
         self.balances: dict[str, int] = {}
         self.ledger: dict[str, list[dict]] = {}
         self.purchases: list[dict] = []
+        # 탈퇴 사유(withdrawal_reasons) 줄들 — {id, reason, other_text, withdrawn_on('YYYY-MM-DD')}.
+        self.leave_reasons: list[dict] = []
         self.action_rows: list[dict] = []
         self.contact_blocks: dict[str, int] = {}
         self.auth_users: dict[str, dict] = {}
@@ -453,6 +455,14 @@ class AdminWorld:
         if path == "/rest/v1/contact_blocks" and method == "GET":
             count = self.contact_blocks.get(params["owner_id"].removeprefix("eq."), 0)
             return httpx.Response(200, json=[], headers={"Content-Range": f"*/{count}"})
+        if path == "/rest/v1/withdrawal_reasons" and method == "GET":  # 탈퇴 사유 집계(read_all_pages)
+            rows = self.leave_reasons
+            if "withdrawn_on" in params:
+                rows = [r for r in rows if r["withdrawn_on"] >= params["withdrawn_on"].removeprefix("gte.")]
+            if "id" in params:
+                rows = [r for r in rows if r["id"] > params["id"].removeprefix("gt.")]
+            rows = _ordered_by(rows, params["order"])
+            return page_response(request, [_project(r, params["select"]) for r in rows])
         if path == "/rest/v1/purchases" and method == "GET" and "is_test" in params:  # 최근 결제 목록(쪽 · 건수)
             rows = [r for r in self.purchases if str(r["is_test"]).lower() == params["is_test"].removeprefix("eq.")]
             if "purchased_at" in params:  # 달별 매출의 gte.<한국 시간 첫 달 1일> — 글자가 아니라 시각으로 비교한다

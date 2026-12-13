@@ -181,6 +181,9 @@ Future<void> _openWithdrawSheet(WidgetTester tester) async {
 /// 1차 시트의 "영구 삭제" → 최종 시트("정말 삭제할까요?")까지. 최종 시트의 "정말 영구 삭제" 는 누르지 않는다.
 Future<void> _openFinalSheet(WidgetTester tester) async {
   await tap(tester, button(_deleteForever));
+  // 17 탈퇴 사유(1.0.9) — 아무것도 안 고르고 「다음」(= 건너뜀).
+  await pumpUntil(tester, find.text('떠나시는 이유를 알려 주세요'), timeout: const Duration(seconds: 5));
+  await tap(tester, button('다음'));
   await pumpUntil(tester, find.text(_finalTitle));
   await wait(tester, const Duration(milliseconds: 500)); // 1차 시트가 물러나는 움직임
 }

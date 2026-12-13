@@ -119,6 +119,8 @@ void main() {
       expect([loginProviderName('kakao'), loginProviderName('google'), loginProviderName('apple'), loginProviderName('x')], ['카카오', '구글', '애플', 'x']);
       expect([storeName('play_store'), storeName('app_store')], ['구글 플레이', '앱스토어']);
       expect([heartReasonLabel('free_task'), heartReasonLabel('extra_card'), heartReasonLabel('admin_adjust'), heartReasonLabel('zzz')], ['무료 인증샷 보상', '카드 열기', '관리자 조정', 'zzz']);
+      expect(heartReasonLabel('fortune_cookie'), '포춘쿠키');
+      expect(heartReasonLabel('pair_game'), '우리 통할까?');
     });
 
     test('상품 이름: heart_N 이면 "하트 N개", 모르는 id 는 id 글자 그대로', () {

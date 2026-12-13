@@ -10,6 +10,8 @@ import 'package:campus_mate/chat/model/repository/message_stream.dart';
 import 'package:campus_mate/chat/model/repository/user_event_stream.dart';
 import 'package:campus_mate/chat/viewmodel/user_channel.dart';
 import 'package:campus_mate/common/result.dart';
+import 'package:campus_mate/pair_game/model/data/pair_game_question.dart';
+import 'package:campus_mate/pair_game/model/data/pair_game_state.dart';
 
 /// 화면·ViewModel 테스트용 가짜 저장소. 돌려줄 값을 필드로 바꿔 끼운다.
 class FakeChatRepository implements ChatRepository {
@@ -123,6 +125,27 @@ class FakeChatRepository implements ChatRepository {
     }
     return trustResult;
   }
+
+  Result<List<PairGameQuestion>> pairGameQuestions = const Success([]);
+  Result<PairGameState>? pairGameSubmitResult;
+  final List<({List<int> questionIds, List<String> choices})> pairGameSubmits = [];
+
+  /// 채워 두면 답 보내기가 이것이 끝날 때까지 멈춘다 — 보내는 중에 다시 누르는 상황용.
+  Completer<void>? holdPairGameSubmit;
+
+  @override
+  Future<Result<List<PairGameQuestion>>> fetchPairGameQuestions(String matchId) async => pairGameQuestions;
+
+  @override
+  Future<Result<PairGameState>> submitPairGameAnswers(
+    String matchId,
+    List<int> questionIds,
+    List<String> choices,
+  ) async {
+    pairGameSubmits.add((questionIds: questionIds, choices: choices));
+    await holdPairGameSubmit?.future;
+    return pairGameSubmitResult!;
+  }
 }
 
 const String partnerId = 'p2';
@@ -146,6 +169,7 @@ ChatRoom roomFixture({
   Duration gateDeadline = const Duration(hours: 48),
   // 매칭 → 확인 시트 시각(서버 prompt_at). 비우면 키가 없는 옛 서버 — 앱이 매칭 + 24시간으로 대신한다.
   Duration? promptAfter,
+  PairGameState? pairGame,
 }) {
   final created = createdAt ?? DateTime.now();
   return ChatRoom(
@@ -164,6 +188,7 @@ ChatRoom roomFixture({
     myKakaoId: myKakaoId,
     photoUrls: photoUrls,
     partnerRead: partnerRead,
+    pairGame: pairGame,
   );
 }
 

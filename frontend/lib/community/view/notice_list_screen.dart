@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:campus_mate/common/widgets/app_bottom_nav.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/common/widgets/empty_notice.dart';
 import 'package:campus_mate/common/widgets/glass_bottom_nav.dart';
 import 'package:campus_mate/common/widgets/retry_notice.dart';
@@ -12,9 +13,7 @@ import 'package:campus_mate/core/l10n/error_text.dart';
 import 'package:campus_mate/core/l10n/l10n_context.dart';
 import 'package:campus_mate/core/router/app_routes.dart';
 import 'package:campus_mate/core/theme/app_colors.dart';
-import 'package:campus_mate/core/theme/app_icons.dart';
 import 'package:campus_mate/core/theme/app_spacing.dart';
-import 'package:campus_mate/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -60,19 +59,7 @@ class _NoticeListScreenState extends ConsumerState<NoticeListScreen> {
       // 유리 내비(pen `anpHX` ref `xtj0K`) 뒤로 목록이 이어진다 — 아래 여백은 본문 MediaQuery padding.bottom.
       extendBody: true,
       // pen `G969P`: 56 · 간격 4 · [0,8], 뒤로 `B8pl1` 48(arrow-left 22) + 제목 20/700 — 17c 상세 앱바와 같은 규격.
-      appBar: AppBar(
-        leadingWidth: 56,
-        titleSpacing: AppSpacing.xxs,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: AppSpacing.xs),
-          child: IconButton(
-            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(AppIcons.arrowLeft, size: 22, color: AppColors.ink),
-          ),
-        ),
-        title: Text(context.l10n.communityNoticeTitle, style: AppTypography.navTitle.copyWith(color: AppColors.ink)),
-      ),
+      appBar: EditAppBar.nav(title: context.l10n.communityNoticeTitle, onBack: () => Navigator.of(context).maybePop()),
       body: Builder(builder: (bodyContext) => _body(state, MediaQuery.paddingOf(bodyContext).bottom)),
       bottomNavigationBar: const GlassBottomNav(current: AppTab.community),
     );

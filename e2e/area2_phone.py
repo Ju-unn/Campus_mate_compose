@@ -19,7 +19,6 @@ FILLS = {
     'height': {'preferred_height_min': 160, 'preferred_height_max': 185},
     'interests': {'interest_tags': ['카페가기', '자전거', '패션', '산책', '영화']},
 }
-HOME_STATS_MIN_SIGNUPS = 300  # 서버 settings.home_stats_min_signups 기본값과 같다 — 가입 수가 이보다 적으면 서버가 세 숫자를 0 으로 숨긴다
 
 
 # ── 홈 09b ──────────────────────────────────────────────────────────────────────────────────────────
@@ -49,18 +48,28 @@ def _count(run, path):
     return int(total)
 
 
+def _not_in(column, ids):
+    """`&column=not.in.(…)` — 뺄 사람이 없으면 빈 글자(빈 not.in.() 을 보내지 않는다)."""
+    return f"&{column}=not.in.({','.join(ids)})" if ids else ''
+
+
 def _stats(run):
-    """home_stats 와 같은 뜻을 따로 센다 — 카드 전체 · active · pending · withdrawn 프로필(12-12 부터, suspended 제외) · 사람이 쓴 말풍선(text)이 한 건이라도 있는 매칭.
-    shortcut: 시험 학교(region_group 'e2e')를 빼지 않고 전체로 센다(home_stats 는 2026-11-12 부터 뺀다). 가입 수가 HOME_STATS_MIN_SIGNUPS 를
-    넘으면 시험 계정 수만큼 서버 값과 어긋난다 — 그때 이 세 질의에 시험 학교 제외(profiles → universities region_group 조인)를 넣는다."""
-    return (_count(run, 'daily_cards?select=id'),
-            _count(run, 'profiles?select=id&status=in.(active,pending,withdrawn)'),
-            _count(run, 'matches?select=id,messages!inner(id)&messages.kind=eq.text'))
+    """home_stats 와 같은 뜻을 따로 센다 — 받은 사람 기준 카드 · active · pending · withdrawn 프로필(12-12 부터, suspended 제외) ·
+    사람이 쓴 말풍선(text)이 한 건이라도 있는 매칭 · 매칭 전체(말풍선 무관, 20261212131000). 시험 학교(region_group 'e2e') 사람은 home_stats 의 test_people 처럼 뺀다
+    (카드는 받은 사람, 가입은 그 사람, 매칭은 양쪽 어느 쪽이든). 학교가 아직 없는 사람은 시험 학교 사람이 아니라 센다.
+    shortcut: 시험 학교 사람 id 를 주소에 싣는다 — 수백 명이 되면 주소가 길어진다, 그때 서버와 같은 rpc/home_stats 를 직접 부른다."""
+    people = [row['id'] for row in _rows(run, 'profiles?select=id,universities!inner()&universities.region_group=eq.e2e')]
+    return (_count(run, f"daily_cards?select=id{_not_in('owner_id', people)}"),
+            _count(run, f"profiles?select=id&status=in.(active,pending,withdrawn){_not_in('id', people)}"),
+            _count(run, 'matches?select=id,messages!inner(id)&messages.kind=eq.text'
+                        f"{_not_in('profile_a', people)}{_not_in('profile_b', people)}"),
+            _count(run, f"matches?select=id{_not_in('profile_a', people)}{_not_in('profile_b', people)}"))
 
 
 def _numbers(reply):
     body = reply[1] if reply[0] == 200 and isinstance(reply[1], dict) else {}
-    return tuple(body.get(k) for k in ('delivered_cards', 'signups', 'conversations_started'))
+    # matches 는 12-12 서버부터 있다 — 옛 서버면 None 이라 DB 값과 어긋나 fail 이다.
+    return tuple(body.get(k) for k in ('delivered_cards', 'signups', 'conversations_started', 'matches'))
 
 
 def p_home_02(run, phone):
@@ -68,13 +77,11 @@ def p_home_02(run, phone):
     account, token = _signed_in(run, 'home')
     before = _stats(run)
     summary = _numbers(_api(run, 'GET', '/home/summary', account['token']))
-    # 홈 v3(11-12): 화면에 숫자 칸이 없다 — 앱은 링크 칸만 보고, 숫자는 옛 앱이 읽는 /home/summary 와 DB 만 맞춘다.
+    # 숫자 줄(가입자 수 · 매칭 성립 쌍 · 리뷰 칸)은 문턱 없이 화면에 보인다 — 앱은 링크 칸만 보고, 숫자는 서버 /home/summary 값과 DB 계산값을 맞춘다.
     _app(check, phone(token_hash=token))
     # ponytail: 시험 중엔 실사용자가 없어 값이 안 움직인다 — 그 사이 바뀌었으면 앱이 끝난 뒤 값과 맞춰 본다.
     db = before if summary == before else _stats(run)
-    hidden = summary == (0, 0, 0) and db[1] < HOME_STATS_MIN_SIGNUPS  # 기준 미만이라 숨김 — 화면도 같은 0 을 그린다
-    if hidden:
-        db = summary
+    # 가입 수 기준이 없어져(2026-12-12) 서버가 0 으로 숨기는 일이 없다 — 0 도 DB 와 같아야 한다.
     check.that(summary == db, f'/home/summary {summary} ≠ DB {db}')
     return check.result()
 

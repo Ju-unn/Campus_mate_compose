@@ -3,7 +3,11 @@
 enum MessageKind {
   text('text'),
   left('left'),
-  trustAccept('trust_accept');
+  trustAccept('trust_accept'),
+
+  /// 우리 통할까? 시작 줄 · 결과 줄. 화면은 이 자리에 방 머리말 `pair_game` 상태로 카드를 그린다.
+  pairGame('pair_game'),
+  pairGameResult('pair_game_result');
 
   const MessageKind(this.wire);
 

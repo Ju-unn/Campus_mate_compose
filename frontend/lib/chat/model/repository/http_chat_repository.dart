@@ -6,6 +6,8 @@ import 'package:campus_mate/chat/model/repository/chat_repository.dart';
 import 'package:campus_mate/common/result.dart';
 import 'package:campus_mate/core/http/api_client.dart';
 import 'package:campus_mate/core/http/http_send.dart';
+import 'package:campus_mate/pair_game/model/data/pair_game_question.dart';
+import 'package:campus_mate/pair_game/model/data/pair_game_state.dart';
 
 /// [ChatRepository] 를 FastAPI 호출로 구현한다. 상태코드 분류와 세션 확인은
 /// `sendAuthorizedRequest` 가 이미 하므로 여기서는 URL·바디·파싱만 맡는다.
@@ -82,5 +84,28 @@ class HttpChatRepository implements ChatRepository {
         // 바디가 없다 — 수락 전용이라 고를 것이 없다(결정 11).
         '/chat/matches/$matchId/trust',
         (body) => TrustAcceptOutcome.fromJson(body as Map<String, dynamic>),
+      );
+
+  @override
+  Future<Result<List<PairGameQuestion>>> fetchPairGameQuestions(String matchId) => _api.send(
+        'GET',
+        '/chat/matches/$matchId/pair-game/questions',
+        (body) => ((body as Map<String, dynamic>)['questions'] as List<dynamic>)
+            .map((item) => PairGameQuestion.fromJson(item as Map<String, dynamic>))
+            .toList(),
+      );
+
+  @override
+  Future<Result<PairGameState>> submitPairGameAnswers(
+    String matchId,
+    List<int> questionIds,
+    List<String> choices,
+  ) =>
+      _api.send(
+        'POST',
+        '/chat/matches/$matchId/pair-game/answers',
+        // 답한 뒤의 상태는 늘 아는 값이다 — 모르는 상태(null)면 `!` 가 던져 UnknownFailure 로 떨어진다.
+        (body) => PairGameState.fromJson((body as Map<String, dynamic>)['pair_game'] as Map<String, dynamic>)!,
+        body: {'question_ids': questionIds, 'choices': choices},
       );
 }

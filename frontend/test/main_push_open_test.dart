@@ -438,11 +438,9 @@ void main() {
   // 출시 전 막기(사용자 결정 11-11 「대기 화면 + 설정만」) — 학교가 열리기 전에는 알림을 눌러도 홈(19 대기) 한 장에 선다.
   group('학교 오픈 전(코호트 대기)', () {
     final waiting = Success(HomeSummary(
-      deliveredCards: 0,
       signups: 0,
-      conversationsStarted: 0,
+      matches: 0,
       reviewRating: 0,
-      reviewCount: 0,
       campuses: const [],
       profileCompletionPercent: 60,
       cohort: CohortWait(firstCardAt: DateTime.now().add(const Duration(days: 3)), recruitCount: 5),

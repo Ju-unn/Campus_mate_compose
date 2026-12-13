@@ -33,7 +33,8 @@ void main() {
   http.Response jsonResponse(Object body, [int status = 200]) =>
       http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json; charset=utf-8'});
 
-  test('GET /home/summary 의 다섯 값을 HomeSummary 로 읽는다', () async {
+  // 서버는 delivered_cards · conversations_started 를 계속 보낸다(옛 앱이 읽는다) — 새 숫자 줄(12-12)은 signups · matches 만 읽는다.
+  test('GET /home/summary 의 가입자 수 · 매칭 성립 쌍 · 대학 · 완성도를 HomeSummary 로 읽는다', () async {
     final client = MockClient((request) async {
       expect(request.method, 'GET');
       expect(request.url.toString(), 'https://api.test/home/summary');
@@ -42,6 +43,7 @@ void main() {
         'delivered_cards': 12,
         'signups': 3,
         'conversations_started': 0,
+        'matches': 7,
         'campuses': ['가람대', '새솔대'],
         'profile_completion_percent': 70,
       });
@@ -50,14 +52,26 @@ void main() {
     final result = await buildRepository(client).fetchSummary();
 
     final summary = result.when<HomeSummary?>(onSuccess: (s) => s, onFailure: (_) => null)!;
-    expect(summary.deliveredCards, 12);
     expect(summary.signups, 3);
-    expect(summary.conversationsStarted, 0);
+    expect(summary.matches, 7);
     expect(summary.campuses, ['가람대', '새솔대']);
     expect(summary.profileCompletionPercent, 70);
   });
 
-  // 리뷰 띠 별점(2026-11-16 사용자 결정 「실제 스토어 값만」): 서버 store_ratings 의 내 플랫폼 값만 읽는다.
+  test('숫자 칸이 없는 응답(옛 서버 — matches 칸 없음) — 0 으로 읽어 그 칸을 숨기게 한다', () async {
+    final client = MockClient((request) async => jsonResponse({
+          'campuses': <String>[],
+          'profile_completion_percent': 70,
+        }));
+
+    final result = await buildRepository(client).fetchSummary();
+
+    final summary = result.when<HomeSummary?>(onSuccess: (s) => s, onFailure: (_) => null)!;
+    expect(summary.signups, 0);
+    expect(summary.matches, 0);
+  });
+
+  // 홈 숫자 줄 리뷰 칸 별점(2026-11-16 사용자 결정 「실제 스토어 값만」): 서버 store_ratings 의 내 플랫폼 값만 읽는다.
   group('스토어 별점(store_ratings)', () {
     Map<String, Object?> summaryJson(Map<String, Object?> extra) => {
           'delivered_cards': 0,
@@ -83,26 +97,26 @@ void main() {
       return result.when<HomeSummary?>(onSuccess: (s) => s, onFailure: (_) => null)!;
     }
 
-    test('아이폰은 ios 값을 읽는다 — 정수 JSON(5)도 소수로', () async {
+    test('아이폰은 ios 별점을 읽는다 — 정수 JSON(5)도 소수로', () async {
       final summary = await read(summaryJson(ratings), TargetPlatform.iOS);
-      expect((summary.reviewRating, summary.reviewCount), (5.0, 1));
+      expect(summary.reviewRating, 5.0);
     });
 
-    test('안드로이드는 android 값을 읽는다 — 평가 수가 없으면(null) null 그대로', () async {
+    test('안드로이드는 android 별점을 읽는다(평가 수는 읽지 않는다)', () async {
       final summary = await read(summaryJson(ratings), TargetPlatform.android);
-      expect((summary.reviewRating, summary.reviewCount), (4.5, null));
+      expect(summary.reviewRating, 4.5);
     });
 
     test('스토어가 없는 플랫폼(웹 · 데스크톱)은 0명 상태', () async {
       for (final platform in [null, TargetPlatform.windows]) {
         final summary = await read(summaryJson(ratings), platform);
-        expect((summary.reviewRating, summary.reviewCount), (0.0, 0), reason: '$platform');
+        expect(summary.reviewRating, 0.0, reason: '$platform');
       }
     });
 
     test('옛 서버(store_ratings 없음)면 0명 상태 — 사람이 넣던 옛 칸(store_rating · store_rating_count)은 읽지 않는다', () async {
       final summary = await read(summaryJson({'store_rating': 4.3, 'store_rating_count': 27}), TargetPlatform.iOS);
-      expect((summary.reviewRating, summary.reviewCount), (0.0, 0));
+      expect(summary.reviewRating, 0.0);
     });
 
     test('내 플랫폼 칸이 없거나 모양이 다르면 0명 상태', () async {
@@ -114,7 +128,7 @@ void main() {
         {'ios': {'rating': 'five', 'count': 1}},
       ]) {
         final summary = await read(summaryJson({'store_ratings': storeRatings}), TargetPlatform.iOS);
-        expect((summary.reviewRating, summary.reviewCount), (0.0, 0), reason: '$storeRatings');
+        expect(summary.reviewRating, 0.0, reason: '$storeRatings');
       }
     });
   });
@@ -239,7 +253,11 @@ void main() {
   });
 
   test('약속과 다른 모양이면 실패를 돌려준다', () async {
-    final client = MockClient((_) async => jsonResponse({'delivered_cards': '12'}));
+    final client = MockClient((_) async => jsonResponse({
+          'matches': '12',
+          'campuses': <String>[],
+          'profile_completion_percent': 60,
+        }));
 
     final result = await buildRepository(client).fetchSummary();
 

@@ -20,7 +20,11 @@ enum AdminSection {
   unknownDomains('/unknown-domains', '미등록 학교 메일', LucideIcons.mail),
   // pen SideNav v2(BQyo6) — 작업 기록 바로 위, Lucide activity(11-17)
   serverStatus('/server-status', '서버 상태', LucideIcons.activity),
-  actions('/actions', '작업 기록', LucideIcons.clipboardList);
+  actions('/actions', '작업 기록', LucideIcons.clipboardList),
+  // pen 에 없는 메뉴(포춘쿠키 쪽지, 12-12) — 작업 기록 다음. 아이콘은 Lucide 쿠키.
+  fortuneMessages('/fortune-messages', '포춘쿠키 쪽지', LucideIcons.cookie),
+  // pen 에 없는 메뉴(12-12 우리 통할까?) — 맨 끝에 덧붙인다. 아이콘은 Lucide 물음표 말풍선.
+  pairGameQuestions('/pair-game-questions', '우리 통할까 질문', LucideIcons.messageCircleQuestion);
 
   const AdminSection(this.path, this.label, this.icon);
 

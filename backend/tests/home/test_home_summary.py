@@ -20,7 +20,7 @@ AUTH_HEADERS = {"Authorization": "Bearer valid-token"}
 
 STATS_ROW = {
     "delivered_cards": 1280, "signups": 342, "conversations_started": 57,
-    "campuses": ["고려대학교", "서울대학교", "연세대학교"],
+    "campuses": ["고려대학교", "서울대학교", "연세대학교"], "matches": 88,
 }
 # 4개 다 채운 사람 — 완성도 100.
 FULL_PROFILE = {
@@ -73,7 +73,7 @@ def _wire(handler: Callable[[httpx.Request], httpx.Response], verification: str 
 
 def _handler(profile: dict, seen: list[httpx.Request] | None = None, touch_status: int = 204,
              banners: list[dict] | None = None, banner_status: int = 200, apple: httpx.Response | None = None,
-             play_report: bytes | None = None):
+             play_report: bytes | None = None, stats: dict = STATS_ROW):
     def handler(request: httpx.Request) -> httpx.Response:
         # 스토어 별점 바깥 호출 — 애플 공개 조회 · Cloud Storage. 주지 않으면 못 읽은 것처럼 404.
         if request.url.host == "itunes.apple.com":
@@ -85,7 +85,7 @@ def _handler(profile: dict, seen: list[httpx.Request] | None = None, touch_statu
         if request.method == "GET" and request.url.path.endswith("/home_banners"):
             return httpx.Response(banner_status, json=(banners or []) if banner_status == 200 else {"message": "boom"})
         if request.method == "POST" and request.url.path.endswith("/rpc/home_stats"):
-            return httpx.Response(200, json=[STATS_ROW])
+            return httpx.Response(200, json=[stats])
         if request.url.path.endswith("/profiles") and request.url.params.get("id") == f"eq.{PROFILE_ID}":
             if request.method == "GET":
                 return httpx.Response(200, json=[profile])
@@ -105,6 +105,7 @@ def test_summary_returns_service_stats_and_my_completion():
     assert response.json() == {
         "delivered_cards": 1280, "signups": 342, "conversations_started": 57,
         "campuses": ["고려대학교", "서울대학교", "연세대학교"],
+        "matches": 88,
         "profile_completion_percent": 100,
         "profile_completion_missing": [],
         "cohort": None,
@@ -133,37 +134,26 @@ def test_summary_lists_only_the_unfilled_items():
     assert body["profile_completion_percent"] == 80
 
 
-# 초반 숫자 숨기기(회의 결정): 가입 수가 기준 미만이면 세 숫자를 0 으로 내린다 — 앱은 0 인 칸을 숨기고 셋 다 0 이면 행 전체를 숨긴다 ----
+# 300명 기준 없앰(2026-12-12): 가입 수가 적어도 DB 값을 그대로 준다. 운영에 남은 옛 env 는 읽지 않고, 있어도 서버가 뜬다 ----
 
-def _stats_with_min_signups(minimum: int) -> dict:
-    app.dependency_overrides[get_settings] = lambda: _settings(home_stats_min_signups=minimum)
+def test_stats_are_sent_as_they_are_even_with_the_old_threshold_env(monkeypatch):
+    # 옛 기준(HOME_STATS_MIN_SIGNUPS)이 가입 수(342)보다 커도 0 으로 내리지 않는다 — Settings 에 칸이 없어 env 를 무시한다.
+    monkeypatch.setenv("HOME_STATS_MIN_SIGNUPS", "100000")
     response = _wire(_handler(FULL_PROFILE)).get("/home/summary", headers=AUTH_HEADERS)
+
     assert response.status_code == 200
-    return response.json()
+    body = response.json()
+    assert (body["delivered_cards"], body["signups"], body["conversations_started"], body["matches"]) == (1280, 342, 57, 88)
 
 
-def test_the_three_stats_are_zero_while_signups_are_below_the_threshold():
-    body = _stats_with_min_signups(343)  # 가입 수 342 < 343
+def test_matches_is_zero_when_the_db_still_has_the_old_four_column_function():
+    # 서버가 DB 보다 먼저 나가거나 DB 를 되돌려도 홈은 500 이 아니라 matches 0 으로 그린다.
+    old_row = {key: value for key, value in STATS_ROW.items() if key != "matches"}
+    response = _wire(_handler(FULL_PROFILE, stats=old_row)).get("/home/summary", headers=AUTH_HEADERS)
 
-    assert (body["delivered_cards"], body["signups"], body["conversations_started"]) == (0, 0, 0)
-    assert body["campuses"] == ["고려대학교", "서울대학교", "연세대학교"]  # 숫자 셋만 숨긴다
-    assert body["profile_completion_percent"] == 100
-
-
-def test_the_three_stats_show_as_they_are_when_signups_equal_the_threshold():
-    body = _stats_with_min_signups(342)
-
-    assert (body["delivered_cards"], body["signups"], body["conversations_started"]) == (1280, 342, 57)
-
-
-def test_the_three_stats_show_as_they_are_when_signups_exceed_the_threshold():
-    body = _stats_with_min_signups(341)
-
-    assert (body["delivered_cards"], body["signups"], body["conversations_started"]) == (1280, 342, 57)
-
-
-def test_the_threshold_defaults_to_300_signups():
-    assert _settings().home_stats_min_signups == 300
+    assert response.status_code == 200
+    assert response.json()["matches"] == 0
+    assert response.json()["signups"] == 342
 
 
 # 스토어 평점(review-strip, 2026-11-16 사용자 결정): 실제 스토어 값만 — 아이폰은 애플 공개 조회, 안드로이드는 플레이 별점 보고서.

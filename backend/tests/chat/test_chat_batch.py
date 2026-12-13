@@ -520,3 +520,102 @@ async def test_every_one_of_2500_open_rooms_is_read():
 
     assert result["closed"] == 2500
     assert len(run.reads) == 4 and all(p.get("order") == "id.asc" for p in run.reads)  # 1000 · 1000 · 500 · 0
+
+
+# 우리 통할까? 24시간 알림(설계 §3-8) -------------------------------------------------------------
+GAME_ID = "44444444-4444-4444-4444-444444444444"
+# 15일 13:20 시작 → 24시간 뒤 16일 13:20 부터 알림.
+GAME_STARTED_AT = datetime(2026, 12, 15, 13, 20, tzinfo=SEOUL)
+
+
+class _PairRun(_Run):
+    """열린 방은 없고(게이트 배치는 할 일 없음) 우리 통할까? 한 판만 있다. 목은 서버가 건 조건을 그대로 따른다."""
+
+    def __init__(self, *, left_at: str | None = None):
+        super().__init__([])
+        self.game = {
+            "id": GAME_ID, "match_id": MATCH_ID, "started_by": A,
+            "created_at": GAME_STARTED_AT.isoformat(),
+            "expires_at": (GAME_STARTED_AT + timedelta(days=3)).isoformat(),
+            "finished_at": None, "reminded_at": None,
+            "matches": {"chat_closed_at": None, "match_participants": [
+                {"profile_id": A, "left_at": None, "profiles": {"status": "active"}},
+                {"profile_id": B, "left_at": left_at, "profiles": {"status": "active"}},
+            ]},
+        }
+        self.game_patches: list[dict] = []
+        self.push_to: list[str] = []
+
+    def _handler(self, request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        params = request.url.params
+        if "/rest/v1/pair_games" in url:
+            if request.method == "PATCH":
+                self.game_patches.append(json.loads(request.content))
+                self.game = {**self.game, **json.loads(request.content)}
+                return httpx.Response(200, json=[{"id": GAME_ID}])
+            cutoff = datetime.fromisoformat(params["created_at"].removeprefix("lte."))
+            now = datetime.fromisoformat(params["expires_at"].removeprefix("gt."))
+            due = (self.game["reminded_at"] is None and params["reminded_at"] == "is.null"
+                   and datetime.fromisoformat(self.game["created_at"]) <= cutoff
+                   and datetime.fromisoformat(self.game["expires_at"]) > now)
+            return httpx.Response(200, json=[self.game] if due else [])
+        if "/rest/v1/profiles" in url:
+            return httpx.Response(200, json=[{"nickname": "나비"}])
+        if "/rest/v1/push_tokens" in url:
+            self.push_to.append(params["profile_id"].removeprefix("eq."))
+        return super()._handler(request)
+
+
+async def test_pair_game_reminder_once_after_24h():
+    run = _PairRun()
+
+    await run.at(GAME_STARTED_AT + timedelta(hours=24, minutes=40))
+    await run.at(GAME_STARTED_AT + timedelta(hours=25, minutes=40))
+
+    assert [p["notification"]["body"] for p in run.pushes] == ["나비 님이 우리 통할까? 답을 기다리고 있어요"]
+    assert run.push_to == [B]  # 아직 안 고른 상대에게만
+    assert len(run.game_patches) == 1 and "reminded_at" in run.game_patches[0]
+
+
+async def test_no_pair_game_reminder_before_24h():
+    run = _PairRun()
+
+    await run.at(GAME_STARTED_AT + timedelta(hours=23, minutes=40))
+
+    assert run.pushes == [] and run.game_patches == []
+
+
+@pytest.mark.parametrize("when, sent", [
+    (datetime(2026, 12, 16, 21, 59, tzinfo=SEOUL), True),
+    (datetime(2026, 12, 16, 22, 0, 2, tzinfo=SEOUL), False),
+    (datetime(2026, 12, 17, 8, 0, 2, tzinfo=SEOUL), False),
+    (datetime(2026, 12, 17, 11, 59, tzinfo=SEOUL), False),
+    (datetime(2026, 12, 17, 12, 0, 2, tzinfo=SEOUL), True),
+])
+async def test_pair_game_reminder_only_from_noon_until_ten_pm(when, sent):
+    """재촉 알림은 한국 시간 낮 12:00 ~ 밤 22:00 에만(12-12 사용자 결정). 24시간은 16일 13:20 에 찼다."""
+    run = _PairRun()
+
+    await run.at(when)
+
+    assert len(run.pushes) == (1 if sent else 0)
+
+
+async def test_pair_game_reminder_waits_for_noon():
+    """밤에 걸린 알림은 버리지 않고 낮 12시 배치가 보낸다 — reminded_at 이 비어 있는 동안 다음 배치가 다시 본다."""
+    run = _PairRun()
+
+    await run.at(datetime(2026, 12, 16, 23, 0, 2, tzinfo=SEOUL))
+    assert run.pushes == [] and run.game_patches == []
+
+    await run.at(datetime(2026, 12, 17, 12, 0, 2, tzinfo=SEOUL))
+    assert len(run.pushes) == 1
+
+
+async def test_no_pair_game_reminder_when_the_partner_left():
+    run = _PairRun(left_at=(GAME_STARTED_AT + timedelta(hours=2)).isoformat())
+
+    await run.at(GAME_STARTED_AT + timedelta(hours=24, minutes=40))
+
+    assert run.pushes == []

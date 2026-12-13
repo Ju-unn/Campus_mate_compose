@@ -3,6 +3,8 @@ import 'package:campus_mate/chat/model/data/conversation.dart';
 import 'package:campus_mate/chat/model/data/message.dart';
 import 'package:campus_mate/chat/model/data/message_page.dart';
 import 'package:campus_mate/common/result.dart';
+import 'package:campus_mate/pair_game/model/data/pair_game_question.dart';
+import 'package:campus_mate/pair_game/model/data/pair_game_state.dart';
 
 /// 조각 5 가 쓰는 서버 호출 전부. 화면은 이 인터페이스만 보고 `Http…` 구현을 모른다.
 ///
@@ -31,4 +33,10 @@ abstract interface class ChatRepository {
   Future<Result<void>> leave(String matchId);
 
   Future<Result<TrustAcceptOutcome>> acceptTrust(String matchId);
+
+  /// 우리 통할까? 이번 판 질문 5개. 서버는 아무것도 저장하지 않는다 — 고르다 나가면 게임은 생기지 않는다.
+  Future<Result<List<PairGameQuestion>>> fetchPairGameQuestions(String matchId);
+
+  /// 5개를 다 고른 순간 한 번. 게임이 없으면 시작, 있으면 끝내기다(서버가 가른다).
+  Future<Result<PairGameState>> submitPairGameAnswers(String matchId, List<int> questionIds, List<String> choices);
 }

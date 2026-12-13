@@ -12,6 +12,7 @@ import 'package:campus_mate/chat/viewmodel/chat_room_ui_state.dart';
 import 'package:campus_mate/chat/viewmodel/conversations_view_model.dart';
 import 'package:campus_mate/chat/viewmodel/user_channel.dart';
 import 'package:campus_mate/common/failure.dart';
+import 'package:campus_mate/pair_game/model/data/pair_game_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// 방 하나당 하나. 화면을 닫으면 자동으로 버려지고 그때 실시간 구독도 함께 끊긴다.
@@ -113,10 +114,19 @@ class ChatRoomViewModel extends Notifier<ChatRoomUiState> {
     final accepted = room.gate.accepted &&
         !room.gate.passed &&
         state.messages.any((message) => _isPartnerAccept(room, message));
-    if (accepted || state.messages.any((message) => _isUnseenLeft(room, message))) {
+    if (accepted ||
+        state.messages.any((message) => _isUnseenLeft(room, message) || _isUnseenPairGame(room, message))) {
       unawaited(_loadRoom(quiet: true));
     }
   }
+
+  /// 우리 통할까? 시작 · 결과 줄은 구독으로 줄만 온다 — 카드가 그릴 상태(`pair_game`)는 머리말을 다시 읽어야 내려온다.
+  /// 머리말이 이미 그 단계를 알면 다시 읽지 않는다.
+  static bool _isUnseenPairGame(ChatRoom room, Message message) => switch (message.kind) {
+        MessageKind.pairGame => room.pairGame == null,
+        MessageKind.pairGameResult => room.pairGame?.status != PairGameStatus.finished,
+        _ => false,
+      };
 
   static bool _isPartnerAccept(ChatRoom room, Message message) =>
       message.kind == MessageKind.trustAccept && message.senderId == room.partner.profileId;
@@ -291,7 +301,9 @@ class ChatRoomViewModel extends Notifier<ChatRoomUiState> {
     // 실사진은 머리말을 다시 읽어야 내려온다. 내 수락은 [acceptTrust] 가 응답 뒤에 이미 읽는다.
     // 상대가 나가도 구독으로는 나감 줄만 온다 — 머리말을 다시 읽어야 입력창이 안내로 바뀐다(결정 7 · 결함 A12).
     if (room != null &&
-        (!room.gate.passed && _isPartnerAccept(room, message) || _isUnseenLeft(room, message))) {
+        (!room.gate.passed && _isPartnerAccept(room, message) ||
+            _isUnseenLeft(room, message) ||
+            _isUnseenPairGame(room, message))) {
       unawaited(_loadRoom(quiet: true));
     }
   }
@@ -535,6 +547,12 @@ class ChatRoomViewModel extends Notifier<ChatRoomUiState> {
 
   /// 시트를 스와이프로 닫았다. 강제가 아니라서 닫으면 14h 배너로 바뀐다.
   void dismissSheet() => state = state.copyWith(sheetDismissed: true);
+
+  /// 우리 통할까? 문제 화면에서 돌아왔을 때 — 머리말(`pair_game` 상태)만 조용히 다시 읽는다.
+  /// 시작 줄이 실시간으로 안 왔거나 상대가 먼저 시작해 내 답이 버려졌어도 카드가 맞게 바뀐다. 실패하면 보던 방 그대로.
+  Future<void> refreshRoom() async {
+    await _loadRoom(quiet: true);
+  }
 
   Future<void> retry() async {
     state = state.copyWith(isLoading: true, error: null);

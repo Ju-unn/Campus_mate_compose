@@ -1,6 +1,7 @@
 import 'package:campus_mate/chat/view/chat_input_bar.dart';
 import 'package:campus_mate/common/widgets/keyboard_dismiss_on_tap.dart';
 import 'package:campus_mate/core/theme/app_colors.dart';
+import 'package:campus_mate/core/theme/app_icons.dart';
 import 'package:campus_mate/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -193,6 +194,12 @@ void main() {
       expect((tester.getRect(send).left - field.right, bar.right - tester.getRect(send).right), (8, 16));
     });
 
+    testWidgets('게임 버튼 콜백이 없으면(잠긴 방 · 방을 못 읽음) 게임 버튼이 없다', (tester) async {
+      await pump(tester);
+
+      expect(find.byIcon(AppIcons.game), findsNothing);
+    });
+
     testWidgets('칸 모서리 22 · #F7F7F7, placeholder n1UArl 16 muted', (tester) async {
       await pump(tester);
 
@@ -202,6 +209,71 @@ void main() {
       expect((decoration.hintStyle!.fontSize, decoration.hintStyle!.color), (16, AppColors.muted));
       // 글자를 키워도 안내 문구가 두 줄로 접혀 빈 칸이 커지지 않게 한 줄로 자른다(검토 권고 1).
       expect(tester.widget<Text>(find.text('메시지를 입력하세요')).maxLines, 1);
+    });
+  });
+
+  // pen bLB73 ChatInputBar · 게임 버튼(값표 5-1): 맨 앞 THwC2 40×40 알약 primary-wash, 안에 Hk1cY gamepad-2 20 primary.
+  group('게임 버튼 THwC2', () {
+    var games = 0;
+
+    Future<void> pump(WidgetTester tester) async {
+      games = 0;
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Column(
+            children: [
+              const Spacer(),
+              ChatInputBar(onSend: (_) async => true, isSending: false, onGame: () => games++),
+            ],
+          ),
+        ),
+      ));
+    }
+
+    Finder gameButton() => find.ancestor(of: find.byIcon(AppIcons.game), matching: find.byType(Material)).first;
+
+    testWidgets('입력칸 왼쪽: 왼쪽 16 · 40×40 · 칸까지 8, 누르면 onGame 한 번', (tester) async {
+      await pump(tester);
+
+      final game = tester.getRect(gameButton());
+      final field = tester.getRect(find.byType(TextField));
+      expect((game.left, game.size, field.left - game.right), (16, const Size(40, 40), 8));
+
+      await tester.tap(gameButton());
+      expect(games, 1);
+    });
+
+    testWidgets('알약 primary-wash · 게임기 20 primary, 눌림 효과는 버튼 자신이 그린다(§4-2)', (tester) async {
+      await pump(tester);
+
+      final material = tester.widget<Material>(gameButton());
+      expect((material.color, material.shape), (AppColors.primaryWash, const CircleBorder()));
+      final icon = tester.widget<Icon>(find.byIcon(AppIcons.game));
+      expect((icon.size, icon.color), (20, AppColors.primary));
+      final ink = find.ancestor(of: find.byIcon(AppIcons.game), matching: find.byType(InkWell));
+      expect(tester.getSize(find.ancestor(of: ink, matching: find.byType(Material)).first), const Size(40, 40));
+    });
+
+    testWidgets('화면 읽기에는 「우리 통할까?」 버튼으로 읽힌다', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester);
+
+      expect(
+        tester.getSemantics(gameButton()),
+        matchesSemantics(
+          label: '우리 통할까?',
+          isButton: true,
+          hasTapAction: true,
+          isFocusable: true,
+          hasFocusAction: true,
+        ),
+      );
+      semantics.dispose();
     });
   });
 }

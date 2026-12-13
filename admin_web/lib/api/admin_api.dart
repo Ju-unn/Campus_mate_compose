@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:campus_mate_admin/actions/action_item.dart';
 import 'package:campus_mate_admin/api/list_page.dart';
 import 'package:campus_mate_admin/billing/billing_item.dart';
+import 'package:campus_mate_admin/fortune_messages/fortune_message_item.dart';
 import 'package:campus_mate_admin/graduate/graduate_item.dart';
 import 'package:campus_mate_admin/heart_tasks/heart_task_item.dart';
 import 'package:campus_mate_admin/home/home_item.dart';
@@ -11,6 +12,7 @@ import 'package:campus_mate_admin/inquiries/inquiry_item.dart';
 import 'package:campus_mate_admin/leave_reasons/leave_reason_item.dart';
 import 'package:campus_mate_admin/matching/matching_item.dart';
 import 'package:campus_mate_admin/notices/notice_item.dart';
+import 'package:campus_mate_admin/pair_game_questions/pair_game_question_item.dart';
 import 'package:campus_mate_admin/reports/report_item.dart';
 import 'package:campus_mate_admin/server_status/server_status_models.dart';
 import 'package:campus_mate_admin/unknown_domains/unknown_domain_item.dart';
@@ -353,6 +355,28 @@ class AdminApi {
     return _read(send('DELETE', _idPath('/admin/notices', id), body: {'reason': reason.trim()}), (_) {});
   }
 
+  // 우리 통할까 질문 — 서버 계약은 backend/app/admin/pair_game_questions.py. 목록 · 넣기 · 끄기/켜기만(지우기 · 글 고치기 없음).
+
+  /// 모든 질문(꺼진 것 포함), 번호 순 — 쪽 나눔 없이 한 번에.
+  Future<List<PairGameQuestion>> listPairGameQuestions() {
+    return _read(send('GET', '/admin/pair-game-questions'), (body) {
+      if (body case {'items': final List<Object?> rows}) return [for (final row in rows) PairGameQuestion.fromJson(row)];
+      throw const FormatException('질문 목록의 모양이 아니에요');
+    });
+  }
+
+  /// 번호는 서버가 그 주제의 다음 번호로 정한다(다 차면 409 topic_full). 응답 본문(넣은 한 줄)은 읽지 않는다 —
+  /// 들어갔는데 모양이 틀려 실패로 보이면 다시 눌러 질문이 둘 생긴다.
+  Future<void> createPairGameQuestion({required String topic, required String optionA, required String optionB}) async {
+    final body = {'topic': topic, 'option_a': optionA.trim(), 'option_b': optionB.trim()};
+    return _read(send('POST', '/admin/pair-game-questions', body: body), (_) {});
+  }
+
+  /// 끄기 · 켜기. 이미 그 상태면 그대로 200, 주제의 켜진 질문이 바닥(5개)이면 409 too_few_active.
+  Future<void> setPairGameQuestionActive(int id, {required bool active}) async {
+    return _read(send('PATCH', '/admin/pair-game-questions/$id', body: {'active': active}), (_) {});
+  }
+
   /// 경로에 넣는 번호로 받는 글자: 영숫자와 하이픈(서버 번호는 UUID). 주소창 링크의 `..%2Fme` 를 go_router 가 `../me` 로
   /// 풀어 넘겨도 `/` · `.` · `%` 가 경로에 들어가 다른 관리자 API(`/admin/me` 등)를 부르지 못하게 한다(검토 10-18).
   /// UUID 꼴 자체(8-4-4-4-12)는 서버가 422 로 거른다. 신고 · 사람 · 글 번호도 같은 규칙이다.
@@ -450,6 +474,28 @@ class AdminApi {
     if (body is! Map) return null;
     final detail = body['detail'];
     return detail is String ? detail : null;
+  }
+
+  // 포춘쿠키 쪽지 — 서버 계약은 backend/app/admin/fortune_messages.py. 넣기 · 켜기/끄기만(지우기 · 글 고치기 없음).
+
+  /// 번호 오름차순 전부(꺼진 쪽지 포함, 쪽 나누기 없음)
+  Future<List<FortuneMessage>> listFortuneMessages() {
+    return _read(send('GET', '/admin/fortune-messages'), (body) {
+      if (body case {'items': final List<Object?> rows}) return [for (final row in rows) FortuneMessage.fromJson(row)];
+      throw const FormatException('포춘쿠키 쪽지 목록의 모양이 아니에요');
+    });
+  }
+
+  /// 번호는 보내지 않는다(서버가 주제 칸 안에서 정한다). 주제가 꽉 차면 409 `topic_full`. 응답 본문(id)은 읽지 않는다 —
+  /// [createNotice] 와 같은 이유(만들어졌는데 모양이 틀려 실패로 보이면 다시 눌러 쪽지가 둘 생긴다).
+  Future<void> createFortuneMessage({required FortuneTopic topic, required String headline, required String body}) {
+    final json = {'topic': topic.name, 'headline': headline.trim(), 'body': body.trim()};
+    return _read(send('POST', '/admin/fortune-messages', body: json), (_) {});
+  }
+
+  /// 켜기 · 끄기. 같은 상태를 다시 보내도 200 이라 다시 눌러도 안전하다. 켜진 쪽지가 너무 적으면 끄기는 409 `too_few_active`.
+  Future<void> setFortuneMessageActive(int id, {required bool active}) {
+    return _read(send('PATCH', '/admin/fortune-messages/$id', body: {'active': active}), (_) {});
   }
 }
 

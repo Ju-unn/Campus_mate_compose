@@ -1,4 +1,5 @@
 import 'package:campus_mate/common/widgets/app_button.dart';
+import 'package:campus_mate/common/widgets/edit_app_bar.dart';
 import 'package:campus_mate/common/widgets/icon_3d.dart';
 import 'package:campus_mate/common/widgets/wash_notice.dart';
 import 'package:campus_mate/core/back_exit/back_exit_scope.dart';
@@ -35,7 +36,7 @@ class OnboardingContactBlockScreen extends ConsumerWidget {
 
   Widget _scaffold(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: const _AppBar(),
+      appBar: EditAppBar(title: context.l10n.profileContactBlockTitle, onBack: () => _goBack(context)),
       body: SafeArea(
         child: Column(
           children: [
@@ -116,34 +117,3 @@ class OnboardingContactBlockScreen extends ConsumerWidget {
   }
 }
 
-/// pen x6w7Xd = AppBar · Sub `KH1hX`: 높이 56, 뒤로 48(arrow-left 22), 제목 18/700. 건너뛰기 자리는 꺼짐.
-/// 나 탭 `EditAppBar` 와 같은 틀이지만 그건 쌓인 화면을 pop 한다 — 여기는 go 로 들어와 뒤로가 20d 로 가야 해 따로 그린다.
-class _AppBar extends StatelessWidget implements PreferredSizeWidget {
-  const _AppBar();
-
-  @override
-  Size get preferredSize => const Size.fromHeight(56);
-
-  @override
-  Widget build(BuildContext context) {
-    return AppBar(
-      toolbarHeight: 56,
-      backgroundColor: AppColors.canvas,
-      automaticallyImplyLeading: false,
-      leadingWidth: AppSpacing.sm + 48,
-      titleSpacing: AppSpacing.xxs,
-      leading: Padding(
-        padding: const EdgeInsets.only(left: AppSpacing.sm),
-        child: Center(
-          child: IconButton(
-            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-            onPressed: () => OnboardingContactBlockScreen._goBack(context),
-            icon: const Icon(AppIcons.arrowLeft, size: 22, color: AppColors.ink),
-          ),
-        ),
-      ),
-      title: Text(context.l10n.profileContactBlockTitle, style: AppTypography.subNavTitle.copyWith(color: AppColors.ink)),
-    );
-  }
-}

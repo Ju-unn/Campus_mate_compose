@@ -2,7 +2,7 @@
 
 전부 service_role 키다. 응답 · 로그에 이메일 · 해시 · 파일 경로를 싣지 않는다 — 부르는 쪽은 profile_id 와 건수만 본다.
 """
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 import httpx
@@ -51,6 +51,13 @@ class AccountRepository(PostgrestRepository):
         response = await self._post("rpc/withdraw_account", json={
             "p_profile_id": str(profile_id), "p_email_hmac": email_hmac, "p_key_version": key_version,
         })
+        raise_for_status(response)
+
+    async def add_leave_reason(self, reason: str | None, other_text: str | None, withdrawn_on: date) -> None:
+        """탈퇴 사유 한 줄(withdrawal_reasons). profile id 는 일부러 싣지 않는다 — 익명 보관(12-12)."""
+        response = await self._post("withdrawal_reasons", json={
+            "reason": reason, "other_text": other_text, "withdrawn_on": withdrawn_on.isoformat(),
+        }, prefer="return=minimal")
         raise_for_status(response)
 
     async def delete_push_tokens(self, profile_id: UUID | str) -> None:

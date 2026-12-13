@@ -140,6 +140,11 @@ CHAT_LEFT = "이미 나간 대화예요"
 CHAT_PARTNER_LEFT = "상대가 대화를 나갔어요"
 TRUST_ALREADY_ANSWERED = "이미 수락했어요"
 TRUST_DEADLINE_PASSED = "응답 기한이 지났어요"
+# 우리 통할까?(설계 2026-12-12 §5). 글자는 12-12 사용자 확정. WEEKLY_LIMIT · STARTED 는 앱 chat_errors.dart 가 글자로 알아본다(바꾸면 둘 다).
+PAIR_GAME_WEEKLY_LIMIT = "이번 주에는 3번 모두 시작했어요. 상대가 시작한 게임은 함께할 수 있어요"
+PAIR_GAME_CLOSED = "시간이 지나 사라진 게임이에요"
+PAIR_GAME_ALREADY_ANSWERED = "이미 답을 골랐어요"
+PAIR_GAME_STARTED = "상대가 먼저 시작했어요"
 
 # 신고 · 차단 · 정지(조각 6)
 # 대상 종류(프로필 · 메시지 · 리뷰 · 투표 글)와 상관없는 한 문구(사용자 10-04). 앱이 글자 그대로 비교한다(safety_errors.dart).

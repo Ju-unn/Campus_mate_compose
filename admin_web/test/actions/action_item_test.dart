@@ -36,6 +36,12 @@ void main() {
       expect(row('account_close').actionLabel, '탈퇴 대행');
       expect(row('account_close_cleanup').actionLabel, '탈퇴 뒤 정리');
       expect(row('inquiry_update', after: {'status': 'answered', 'memo_changed': false}).actionLabel, '문의 처리');
+      expect(row('fortune_message_create').actionLabel, '쪽지 넣기');
+      expect(row('fortune_message_disable').actionLabel, '쪽지 끄기');
+      expect(row('fortune_message_enable').actionLabel, '쪽지 켜기');
+      expect(row('pair_game_question_create').actionLabel, '질문 넣기');
+      expect(row('pair_game_question_activate').actionLabel, '질문 켜기');
+      expect(row('pair_game_question_deactivate').actionLabel, '질문 끄기');
     });
 
     test('하트 조정은 부호 있는 수 — pen "하트 조정 +50"', () {
@@ -61,6 +67,9 @@ void main() {
       // 댓글 가림(admin_set_content_status 가 target_type 에 report_target 값을 남긴다)
       expect(row('content_blind', type: 'poll_comment', id: 'c0ffee12-0000-4000-8000-000000000001').targetLabel, '댓글 c0ffee12…');
       expect(row('inquiry_update', type: 'inquiry', id: '00000000-0000-4000-8000-00000000000a').targetLabel, '문의 00000000…');
+      // 포춘쿠키 쪽지는 번호(smallint)를 글자로 남긴다
+      expect(row('fortune_message_disable', type: 'fortune_message', id: '131').targetLabel, '쪽지 131…');
+      expect(row('pair_game_question_deactivate', type: 'pair_game_question', id: '131').targetLabel, '질문 131…');
     });
 
     test('대상이 없으면 "-"', () {
