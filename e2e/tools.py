@@ -387,6 +387,7 @@ OLD_CONSENT_VERSION = '2026-09-01'  # 서버 상수(consents/policy.py)보다 �
 PHOTO = ROOT / 'e2e' / 'fixtures' / 'mascot-male.png'  # 실제 사람 사진 대신 앱 마스코트 그림(SafeSearch 통과). 앱 안 그림은 WebP 로 줄여서 올릴 PNG 를 여기 따로 둔다
 REFERRAL_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'  # generate_referral_code() 와 같은 32글자(0 · O · 1 · I 뺌, 20260928010000)
 _CODE_TRIES = 5  # 그 함수도 다섯 번까지 다시 뽑는다
+TEST_REGION, TEST_UNIVERSITY = 'e2e', '테스트대학'  # 시험 대학 행(이름 · 지역) — urllib 은 한글 주소를 못 보내 이름은 quote 해서 싣는다
 PRIVATE_KEY_ENV = 'PHONE_ENCRYPTION_KEY'  # 실명 · 카톡 아이디 암호화 키(서버 설정과 같은 이름) — 환경 변수로만 받는다. e2e.env 는 앱 빌드에 들어가서 안 된다
 
 
@@ -408,11 +409,15 @@ def e2e_pattern(cfg):
 
 
 def e2e_university(cfg, key):
-    """시험 메일 도메인(E2E_MAIL_BASE 의 @ 뒤)에 등록된 학교 id. 없으면 None."""
-    status, rows = rest(cfg, key, 'GET', f'university_email_domains?domain=eq.{mail_base(cfg)[1]}&select=university_id')
+    """시험 대학 id — region_group 'e2e' 의 [TEST_UNIVERSITY](메일 도메인은 지워져 도메인으로 못 찾는다). 꼭 한 곳이어야 한다.
+    같은 지역에 둘째 학교(area2_time_batch 의 e2e-cohort-… · 손으로 만든 닫힌 학교)가 있어 지역만으로는 못 고른다.
+    0곳 · 여러 곳이면 [Blocked] — 엉뚱한 학교에 시험 계정을 넣지 않는다. 공개 저장소라 학교 id 는 코드에 적지 않는다."""
+    status, rows = rest(cfg, key, 'GET', f'universities?region_group=eq.{TEST_REGION}&name=eq.{urllib.parse.quote(TEST_UNIVERSITY)}&select=id')
     if status != 200:
-        raise Blocked(f'university_email_domains 읽기 {status}')
-    return rows[0]['university_id'] if rows else None
+        raise Blocked(f'universities 읽기 {status}')
+    if len(rows) != 1:
+        raise Blocked(f"시험 대학({TEST_UNIVERSITY}, region_group '{TEST_REGION}')이 {len(rows)}곳 — 꼭 한 곳이어야 한다")
+    return rows[0]['id']
 
 
 def keep_ids(text):
@@ -665,9 +670,7 @@ class Run:
         [school_email]=False 면 학교 · 인증 시각을 비운다(소셜 가입 직후의 pending 프로필과 같은 모양 → 앱이 02 로 보낸다).
         같은 id 가 이미 있으면 그대로 둔다(재시도 멱등). 인증한 계정이면 [_claim] 으로 학교 메일 기록 한 행도 넣는다."""
         if school_email:
-            university = e2e_university(self.cfg, self.key)
-            if not university:
-                raise Blocked(f'시험 대학 없음 — {mail_base(self.cfg)[1]} 이 university_email_domains 에 없다')
+            university = e2e_university(self.cfg, self.key)  # 시험 대학(지역 + 이름)이 한 곳이 아니면 여기서 Blocked
             verified_at = datetime.now(timezone.utc).isoformat(timespec='seconds')
         else:
             university = verified_at = None

@@ -13,7 +13,7 @@ from unittest import mock
 from urllib.parse import parse_qsl, urlsplit
 
 from e2e import area3, fake_private, tools
-from e2e.test_area1 import CFG, FakeServer, with_private_key
+from e2e.test_area1 import CFG, FakeServer, is_test_school_lookup, with_private_key
 from e2e.tools import Reply, Run
 
 NOT_FOUND = '대화를 찾을 수 없어요'
@@ -22,7 +22,7 @@ PROFILE_GONE = '프로필을 찾을 수 없어요'
 REVIEW_GONE = '리뷰를 찾을 수 없어요'
 ALREADY_WRITTEN = '이미 리뷰를 남겼어요'
 PERMISSION = Reply(401, {'code': '42501', 'message': 'permission denied for table'})
-RACE_TABLES = {'user_consents', 'university_email_domains'}
+RACE_TABLES = {'user_consents'}
 # 기본키가 여러 칸이라 id 칸이 없는 표 — 운영은 select=id 를 400(42703)으로 돌려준다.
 NO_ID_TABLES = {'blocks', 'poll_votes', 'referrals', 'push_tokens', 'notification_settings'}
 
@@ -63,7 +63,8 @@ class Fake(FakeServer):
         answered = fake_private.rpc(parts.path, body, self._private_row, self._new_private_row)
         if answered:
             return answered
-        if parts.path.startswith('/rest/v1/') and parts.path.split('/')[-1] not in RACE_TABLES:
+        test_school = method == 'GET' and is_test_school_lookup(url)
+        if parts.path.startswith('/rest/v1/') and parts.path.split('/')[-1] not in RACE_TABLES and not test_school:  # 시험 대학 찾기는 FakeServer 가 답한다
             return self._table(method, parts.path.split('/')[-1], sent)
         return super().__call__(method, url, headers, body, raw)
 
