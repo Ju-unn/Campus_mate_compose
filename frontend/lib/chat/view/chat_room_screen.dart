@@ -60,6 +60,9 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
 
   /// 지금 보이는 우리 통할까? 카드(시작 줄 자리 또는 결과 줄 자리 — 한 방 한 판이라 늘 하나). 게임 버튼이 이리로 스크롤한다.
   final GlobalKey _gameCardKey = GlobalKey();
+
+  /// 게임 안내 토스트를 입력줄 위로 올릴 때 입력줄 높이를 잰다(여러 줄을 쓰면 커진다).
+  final GlobalKey _inputKey = GlobalKey();
   late final ChatRepository _repository;
   late final ConversationsViewModel _conversations;
 
@@ -241,6 +244,7 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
               if (room != null && room.pairGame == null && !state.isLoading && state.messages.length < 3)
                 PairGameNudge(onTap: () => unawaited(_openGame(room))),
               ChatInputBar(
+                key: _inputKey,
                 isSending: state.isSending,
                 onSend: _viewModel.send,
                 onGame: room == null ? null : () => unawaited(_openGame(room)),
@@ -311,6 +315,7 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
 
   /// 우리 통할까? 게임 버튼 · 안내 줄(설계 §6): 게임이 없으면 시트, 내 차례면 바로 문제 화면,
   /// 그 밖(기다리는 중 · 끝남 · 닫힘)은 그 카드로 스크롤한다(31-④ 모양은 pen 에 없어 마스터 그대로, 대장 결정 5).
+  /// 이 세 상태는 왜 열리지 않는지 안내 토스트도 띄운다(info 아이콘 = pen Toast `I8UOWm`, 두 줄 가운데 · 입력줄 위, 대장 결정 12-13).
   Future<void> _openGame(ChatRoom room) async {
     switch (room.pairGame?.status) {
       case null:
@@ -324,7 +329,20 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
         }
       case PairGameStatus.myTurn:
         await _playGame(room);
-      case PairGameStatus.waitingPartner || PairGameStatus.finished || PairGameStatus.closed:
+      case final PairGameStatus status:
+        final l10n = context.l10n;
+        showSafetyToast(
+          ScaffoldMessenger.of(context),
+          switch (status) {
+            PairGameStatus.finished => l10n.pairGameToastFinished,
+            PairGameStatus.closed => l10n.pairGameToastClosed,
+            _ => l10n.pairGameToastWaiting(nickname: room.partner.nickname),
+          },
+          icon: AppIcons.info,
+          textAlign: TextAlign.center,
+          // 입력줄은 방 SafeArea 안이라 잰 높이에 아래 안전 영역이 없다 — 그대로 올린다.
+          bottomInset: _inputKey.currentContext?.size?.height ?? 0,
+        );
         await _scrollToGameCard();
     }
   }

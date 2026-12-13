@@ -357,10 +357,8 @@ class _Option extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
-                spacing: 6,
                 children: [
-                  if (selected) const Icon(AppIcons.check, size: 16, color: AppColors.primary),
-                  // 16 / 600 ink(켜짐 700 primary-text), 줄높이 속성 없음 · 렌더 22.
+                  // 체크 아이콘 없음(사용자 결정 12-13). 16 / 600 ink(켜짐 700 primary-text), 줄높이 속성 없음 · 렌더 22.
                   Flexible(
                     child: Text(
                       label,
