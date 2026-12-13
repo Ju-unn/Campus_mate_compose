@@ -101,6 +101,35 @@ void main() {
     expect(find.byIcon(AppIcons.circleCheck), findsNothing);
   });
 
+  testWidgets('textAlign 을 넘기면 AppToast 로 그대로 가고, 안 넘기면 null 이다', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => Column(
+            children: [
+              TextButton(
+                onPressed: () => showSafetyToast(ScaffoldMessenger.of(context), '가운데', textAlign: TextAlign.center),
+                child: const Text('가운데로'),
+              ),
+              TextButton(onPressed: () => showSafetyToast(ScaffoldMessenger.of(context), '기본'), child: const Text('기본으로')),
+            ],
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('가운데로'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppToast>(find.byType(AppToast)).textAlign, TextAlign.center);
+
+    ScaffoldMessenger.of(tester.element(find.text('기본으로'))).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('기본으로'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppToast>(find.byType(AppToast)).textAlign, isNull);
+  });
+
   testWidgets('아이콘을 null 로 주면 글자만 뜬다(문의 보냄 토스트 pen WxKM6)', (tester) async {
     await tester.pumpWidget(MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
