@@ -627,9 +627,10 @@ class Run:
             accounts = [a for a in accounts if a['n'] != account['n']] + [{k: account[k] for k in ('n', 'email', 'id', 'stage', 'at')}]
             _write_atomic(path, json.dumps(accounts, ensure_ascii=False, indent=1))
 
-    def account(self, stage, old_consent=False, **basic):
+    def account(self, stage, old_consent=False, academic_status='undergraduate', **basic):
         """새 시험 계정을 [stage] 까지 올려 {n, email, id, stage, at, token} 으로. 어느 단계든 안 되면 [Blocked].
         [old_consent] 면 동의를 옛 판 행으로 넣는다(재동의 가설 — 온보딩 API 는 동의 판을 안 본다, next-step 만 본다).
+        [academic_status] 는 /school-info 의 신분(필수, undergraduate · graduate_student · alumni).
         [basic] 은 04-1 값을 정해 넣는다(같은 전화번호 가설).
 
         계정은 관리자 API 로 만든 email 방식 계정이다. 소셜 로그인 전환 뒤 가입 트리거(handle_new_user_profile)는 email
@@ -654,7 +655,7 @@ class Run:
             if step == 'consented' and old_consent:
                 self._old_consent(account)
             else:
-                self._step(step, account, token, basic)
+                self._step(step, account, token, basic, academic_status)
             account['stage'] = step
             self.remember(account)
         if account['stage'] != stage:  # needs_school_email — 동의까지 올린 뒤 이름을 단다
@@ -768,12 +769,13 @@ class Run:
         return rest(self.cfg, self.key, 'POST', 'profile_avatars',
                     {'profile_id': account['id'], 'storage_path': path, 'status': status})
 
-    def _step(self, step, account, token, basic=None):
+    def _step(self, step, account, token, basic=None, academic_status='undergraduate'):
         on = lambda path, body: api(self.cfg, 'POST', f'/profile-onboarding/{path}', token, body)
         if step == 'consented':
             reply = api(self.cfg, 'POST', '/me/consents', token, {'agreed': ['terms', 'privacy']})
         elif step == 'gate_done':
-            reply = api(self.cfg, 'POST', '/school-info', token, {'department': '컴퓨터공학과', 'student_number': '21'})
+            reply = api(self.cfg, 'POST', '/school-info', token,
+                        {'department': '컴퓨터공학과', 'student_number': '21', 'academic_status': academic_status})
         elif step == 'basic':
             reply = on('basic-info', {**basic_info(), **(basic or {})})
         elif step == 'kakao':
