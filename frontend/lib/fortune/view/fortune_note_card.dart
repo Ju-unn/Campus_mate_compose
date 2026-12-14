@@ -8,7 +8,7 @@ import 'package:campus_mate/fortune/model/data/fortune_today.dart';
 import 'package:flutter/material.dart';
 
 /// 결과 화면 쪽지 카드(pen `fYmQn`, 설계서 §6.3). 「오늘의 쪽지」 → 한마디 → 설명 → 「행운」 칩 2개(장소 · 시간)
-/// → 「재미로 보는 운세예요」, 안쪽 20 · 사이 12. 글자 13 은 짝수 기준(DESIGN §3.2)으로 14 다.
+/// → 「재미로 보는 운세예요」, 안쪽 20 · 사이 12.
 class FortuneNoteCard extends StatelessWidget {
   const FortuneNoteCard({required this.note, super.key});
 
@@ -30,12 +30,12 @@ class FortuneNoteCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: AppSpacing.sm,
         children: [
-          // pen `iJ1sF` 13/700 primary-text.
+          // pen `iJ1sF` 14/700 primary-text.
           Text(
             l10n.fortuneNoteEyebrow,
             style: AppTypography.labelSmall.copyWith(fontWeight: FontWeight.w700, color: AppColors.primaryText),
           ),
-          // pen `FYXuX` 20/800/1.35 ink — 굵기는 DESIGN 규칙(400~700)으로 700.
+          // pen `FYXuX` 20/700/1.35 ink.
           Text(
             note.headline,
             style: AppTypography.navTitle.copyWith(height: 1.35, color: AppColors.ink),
@@ -48,7 +48,7 @@ class FortuneNoteCard extends StatelessWidget {
             runSpacing: AppSpacing.xs,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              // pen `LVmnP` 13/600 muted.
+              // pen `LVmnP` 14/600 muted.
               Text(l10n.fortuneLucky, style: AppTypography.labelSmall.copyWith(color: AppColors.muted)),
               _LuckyChip(AppIcons.mapPin, note.place), // pen `GjQJq`
               _LuckyChip(AppIcons.alarmClock, note.timeLabel), // pen `o81sZ`

@@ -15,7 +15,7 @@ const Key fortuneHomeCardKey = ValueKey('fortune-home-card');
 
 /// 홈 포춘쿠키 한 줄 카드(설계서 §6.1, pen `MFVjq` · `Qbm6d`). ① 깨기 전 · ② 깬 뒤 두 상태가 같은 모양 · 같은 높이(78)이고,
 /// 카드 어디를 눌러도 포춘쿠키 화면으로 간다 — 알약(높이 34)은 44 에 못 미쳐 카드 전체가 누름 칸이다.
-/// 오늘을 못 읽었거나 읽는 중이면 그리지 않는다(홈 다른 블록은 그대로). 글자 13 은 짝수 기준(DESIGN §3.2)으로 14 다.
+/// 오늘을 못 읽었거나 읽는 중이면 그리지 않는다(홈 다른 블록은 그대로).
 class FortuneHomeCard extends ConsumerWidget {
   const FortuneHomeCard({super.key});
 
@@ -67,7 +67,7 @@ class FortuneHomeCard extends ConsumerWidget {
                       opened ? l10n.fortuneHomeDoneTitle : l10n.fortuneHomeTitle,
                       style: AppTypography.button.copyWith(color: AppColors.ink),
                     ),
-                    // pen `XHRsk` · `tR7Wz` 13/400 muted.
+                    // pen `XHRsk` · `tR7Wz` 14/400 muted.
                     Text(
                       opened ? l10n.fortuneHomeDoneSub : l10n.fortuneHomeSub,
                       style: AppTypography.bodySmall.copyWith(color: AppColors.muted),
@@ -77,7 +77,7 @@ class FortuneHomeCard extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 14),
-            // pen `Yiz3u` · `CrM6l` 52×34 · 좌우 14 · 알약, 글 `OzLD9` · `MceDb` 13/700.
+            // pen `Yiz3u` · `CrM6l` 52×34 · 좌우 14 · 알약, 글 `OzLD9` · `MceDb` 14/700.
             Container(
               height: 34,
               padding: const EdgeInsets.symmetric(horizontal: 14),

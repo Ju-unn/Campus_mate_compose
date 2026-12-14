@@ -7,7 +7,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from e2e import area1, tools
 from e2e.tools import Blocked, Reply, Run
@@ -20,6 +20,13 @@ INVALID = '입력한 값을 다시 확인해 주세요'
 PHONE_INVALID = {'detail': '올바른 휴대폰 번호를 입력해 주세요', 'code': 'phone_number_invalid'}  # 서버 errors.PHONE_NUMBER_INVALID · CODE_PHONE_NUMBER_INVALID
 REJECT = {'msg': '등록되지 않은 학교 메일이에요'}  # 서버 errors.SCHOOL_EMAIL_UNKNOWN_DOMAIN
 ALIAS_REJECT = {'msg': '학교 메일 원래 주소로 인증해 주세요'}  # 서버 errors.SCHOOL_EMAIL_ALIAS
+
+
+def is_test_school_lookup(url):
+    """tools.e2e_university 의 질의 — 지역 · 이름이 둘 다 맞을 때만. 같은 지역의 다른 학교 질의(area2_time_batch 의 닫힌 학교 찾기)는 아니다."""
+    parts = urlsplit(url)
+    query = dict(parse_qsl(parts.query))
+    return parts.path == '/rest/v1/universities' and query.get('region_group') == 'eq.e2e' and query.get('name') == 'eq.테스트대학'
 
 
 def with_private_key(case):
@@ -67,8 +74,8 @@ class FakeServer:
             return Reply(403, {'code': '42501', 'message': 'permission denied for table user_consents'})
         if path == '/auth/v1/verify':
             return Reply(200, {'access_token': 'tok'})
-        if path == '/rest/v1/university_email_domains':
-            return Reply(200, [{'university_id': 'U'}])
+        if method == 'GET' and is_test_school_lookup(url):
+            return Reply(200, [{'id': 'U'}])  # 시험 대학 = region_group 'e2e' 의 테스트대학 한 곳(tools.e2e_university)
         if method == 'GET' and path.startswith('/rest/v1/') or path.startswith('/storage/v1/object/list/'):
             return Reply(200, [])
         return Reply(200, None)
@@ -200,8 +207,8 @@ class AccountTest(Base):
         at = datetime.fromisoformat(row['school_email_verified_at'])
         self.assertIsNotNone(at.tzinfo)
         self.assertLessEqual(abs((at - before).total_seconds()), 60)
-        # 학교는 시험 메일 도메인에 등록된 학교(area1._test_university 와 같은 질의)
-        self.assertIn(('GET', 'https://sb.test/rest/v1/university_email_domains?domain=eq.gmail.com&select=university_id'), fake.urls)
+        # 학교는 region_group 'e2e' 의 테스트대학 한 곳(area1._test_university 와 같은 질의)
+        self.assertTrue(any(m == 'GET' and is_test_school_lookup(u) for m, u in fake.urls), fake.urls)
         # 두 번 불러도(재시도) 한 행 — ignore-duplicates 로 멱등
         prefer = [h.get('Prefer') for m, p, h in fake.headers if (m, p) == ('POST', '/rest/v1/profiles')]
         self.assertEqual(prefer, ['resolution=ignore-duplicates'])
@@ -261,7 +268,7 @@ class AccountTest(Base):
         self.assertIn('id uuid primary key references auth.users (id) on delete cascade', profiles)
 
     def test_no_test_university_is_blocked_but_the_created_account_is_already_written(self):
-        fake = self.serve({('GET', '/rest/v1/university_email_domains'): Reply(200, [])})
+        fake = self.serve({('GET', '/rest/v1/universities'): Reply(200, [])})
         with self.assertRaisesRegex(Blocked, '시험 대학'):
             self.run.account('new')
         self.assertEqual(self._profile_rows(fake), [])

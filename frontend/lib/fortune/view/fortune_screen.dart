@@ -27,7 +27,7 @@ const Key fortuneStageKey = ValueKey('fortune-stage');
 /// 포춘쿠키 화면(설계서 §6.2 깨기 · §6.3 결과). 홈 카드가 push 로 연다 — 하단 내비 없음.
 /// 오늘 이미 깼으면 깨기를 건너뛰고 결과(하트 알약 없음). 이 화면에서 깼으면 갈라짐이 끝난 뒤 결과로 바뀌고,
 /// 이번에 하트를 받았을 때만 「하트 1개를 받았어요」 알약을 보인다.
-/// pen `v5uGAP`(깨기) · `PWyK5`(결과) 값표(12-12)에 맞췄다. 글자 13 · 22 는 짝수 기준(DESIGN §3.2)으로 14 · 24 다.
+/// pen `v5uGAP`(깨기) · `PWyK5`(결과) 값표(12-12)에 맞췄다.
 class FortuneScreen extends ConsumerStatefulWidget {
   const FortuneScreen({super.key});
 
@@ -164,7 +164,7 @@ class _BreakView extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           runSpacing: AppSpacing.xs,
           children: [
-            // pen `kPr7z` 13/600 muted.
+            // pen `kPr7z` 14/600 muted.
             Text(
               l10n.fortuneDate(month: today.day.month, day: today.day.day),
               style: AppTypography.labelSmall.copyWith(color: AppColors.muted),
@@ -179,7 +179,7 @@ class _BreakView extends StatelessWidget {
               ),
           ],
         ),
-        // pen `C9aDO` 22/800/1.35 ink — 굵기는 DESIGN 규칙(400~700)으로 700.
+        // pen `C9aDO` 24/700/1.35 ink.
         Text(
           l10n.fortunePrompt,
           textAlign: TextAlign.center,
@@ -227,7 +227,7 @@ class _BreakView extends StatelessWidget {
         Text(
           l10n.fortuneDisclaimerDaily,
           textAlign: TextAlign.center,
-          // 대비 4.5:1 위해 pen 과 다름 — pen 은 disabled #929292(흰 바탕 약 3.1:1), 앱은 muted #6A6A6A(대장 결정 12-12).
+          // pen · 앱 모두 muted #6A6A6A(흰 바탕 대비 4.5:1 이상).
           style: AppTypography.caption.copyWith(color: AppColors.muted),
         ),
       ],

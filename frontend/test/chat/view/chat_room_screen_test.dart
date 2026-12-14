@@ -17,6 +17,7 @@ import 'package:campus_mate/chat/viewmodel/chat_room_view_model.dart';
 import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/common/result.dart';
 import 'package:campus_mate/common/widgets/app_button.dart';
+import 'package:campus_mate/common/widgets/app_toast.dart';
 import 'package:campus_mate/common/widgets/confirm_popup.dart';
 import 'package:campus_mate/core/router/app_routes.dart';
 import 'package:campus_mate/core/theme/app_colors.dart';
@@ -1123,6 +1124,85 @@ void main() {
       expect(find.byType(PairGameSheet), findsNothing);
       expect(find.byType(PairGamePlayScreen), findsNothing);
       expect(find.byType(PairGameResultCard).hitTestable(), findsOneWidget);
+    });
+
+    // 게임 버튼을 눌러도 열 것이 없는 세 상태: 카드로 스크롤하고 + 상태 안내 토스트(info 아이콘 · 두 줄 가운데, 대장 결정 12-13).
+    group('게임 버튼 → 카드로 스크롤 + 안내 토스트', () {
+      // 게임 줄 뒤에 대화 30개 — 처음에는 카드가 화면 밖(위)에 있다.
+      final later = [
+        for (var index = 0; index < 30; index++)
+          messageFixture(
+            id: 'l$index',
+            senderId: index.isEven ? partnerId : myId,
+            body: '나중 대화 $index',
+            createdAt: DateTime(2026, 12, 12, 10, index),
+          ),
+      ];
+      for (final probe in [
+        (
+          status: PairGameStatus.waitingPartner,
+          lines: [gameLine(MessageKind.pairGame, startLine)],
+          card: find.byType(PairGameWaitingCard),
+          text: '여우비 님이 답을 고르고 있어요.\n다 고르면 알려 드릴게요',
+        ),
+        (
+          status: PairGameStatus.finished,
+          lines: [gameLine(MessageKind.pairGame, startLine), gameLine(MessageKind.pairGameResult, resultLine, minute: 40)],
+          card: find.byType(PairGameResultCard),
+          text: '한 상대와는 한 번만 할 수 있어요.\n결과는 이 카드에 있어요',
+        ),
+        (
+          status: PairGameStatus.closed,
+          lines: [gameLine(MessageKind.pairGame, startLine)],
+          card: find.byType(PairGameClosedCard),
+          text: '이 게임은 끝났어요.\n한 상대와는 한 번만 할 수 있어요',
+        ),
+      ]) {
+        testWidgets('${probe.status.name} → 카드로 스크롤하고 「${probe.text.split('\n').first}」 토스트(가운데 정렬 · 입력창 위)', (tester) async {
+          await pumpRouted(
+            tester,
+            messages: [...probe.lines, ...later],
+            pairGame: game(
+              probe.status,
+              result: probe.status == PairGameStatus.finished ? const PairGameResult(sameCount: 0, same: [], myHearts: 5) : null,
+            ),
+          );
+          expect(probe.card.hitTestable(), findsNothing);
+
+          await tester.tap(gameButton());
+          await tester.pumpAndSettle();
+
+          expect(probe.card.hitTestable(), findsOneWidget);
+          expect(find.byType(PairGameSheet), findsNothing);
+          expect(find.byType(PairGamePlayScreen), findsNothing);
+          final toast = find.byType(AppToast);
+          expect(toast, findsOneWidget);
+          expect(find.descendant(of: toast, matching: find.byIcon(AppIcons.info)), findsOneWidget);
+          expect(tester.widget<Text>(find.text(probe.text)).textAlign, TextAlign.center);
+          // 입력창을 가리지 않는다 — 토스트 바닥이 입력창 윗변보다 위.
+          expect(tester.getRect(toast).bottom, lessThanOrEqualTo(tester.getRect(find.byType(ChatInputBar)).top));
+        });
+      }
+
+      testWidgets('myTurn → 문제 화면만 열리고 토스트는 없다', (tester) async {
+        await pumpRouted(tester, messages: [gameLine(MessageKind.pairGame, startLine)], pairGame: game(PairGameStatus.myTurn));
+
+        await tester.tap(gameButton());
+        await tester.pumpAndSettle();
+
+        expect(find.byType(PairGamePlayScreen), findsOneWidget);
+        expect(find.byType(AppToast), findsNothing);
+      });
+
+      testWidgets('게임 없음 → 시트만 뜨고 토스트는 없다', (tester) async {
+        await pumpRouted(tester);
+
+        await tester.tap(gameButton());
+        await tester.pumpAndSettle();
+
+        expect(find.byType(PairGameSheet), findsOneWidget);
+        expect(find.byType(AppToast), findsNothing);
+      });
     });
 
     group('방 안 카드(시작 줄 자리)', () {

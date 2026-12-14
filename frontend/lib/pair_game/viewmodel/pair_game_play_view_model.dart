@@ -1,6 +1,7 @@
 import 'package:campus_mate/chat/model/data/chat_errors.dart';
 import 'package:campus_mate/chat/model/repository/chat_repository_provider.dart';
 import 'package:campus_mate/common/failure.dart';
+import 'package:campus_mate/me/viewmodel/my_profile_provider.dart';
 import 'package:campus_mate/pair_game/model/data/pair_game_question.dart';
 import 'package:campus_mate/pair_game/model/data/pair_game_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,7 +37,7 @@ class PairGamePlayState {
   /// 보내기가 끝난 뒤의 게임 상태. 화면은 이 값이 오면 채팅방으로 돌아간다.
   final PairGameState? done;
 
-  /// 보낸 답이 방 상태와 어긋났다(409) — 거의 동시에 상대가 먼저 시작함 · 그새 만료 · 이미 보냄. 화면은 채팅방으로 돌아가고,
+  /// 보낸 답이 방 상태와 어긋났다(409) — 거의 동시에 상대가 먼저 시작함 · 그새 만료 · 이미 보냄 · 방에 더 쓸 수 없음(닫힘 · 나감). 화면은 채팅방으로 돌아가고,
   /// 방은 머리말을 다시 읽어 맞는 카드(「나도 하기」 · 닫힘 · 기다림 · 결과)를 띄운다.
   final bool partnerStarted;
 
@@ -119,8 +120,15 @@ class PairGamePlayViewModel extends Notifier<PairGamePlayState> {
       return;
     }
     state = result.when(
-      onSuccess: (done) => state.copyWith(submitting: false, done: done),
-      onFailure: (failure) => isPairGameStarted(failure) || isPairGameClosed(failure) || isPairGameAlreadyAnswered(failure)
+      onSuccess: (done) {
+        // 내 답으로 판이 끝나 하트가 들어왔다 — 홈 칩 · 하트 스토어 · 설정이 읽는 잔액(내 프로필)을 다시 읽게 한다. 0개면 부르지 않는다.
+        if ((done.result?.myHearts ?? 0) > 0) ref.invalidate(myProfileProvider);
+        return state.copyWith(submitting: false, done: done);
+      },
+      onFailure: (failure) => isPairGameStarted(failure) ||
+              isPairGameClosed(failure) ||
+              isPairGameAlreadyAnswered(failure) ||
+              isChatUnwritable(failure)
           ? state.copyWith(submitting: false, partnerStarted: true)
           : state.copyWith(submitting: false, failure: failure),
     );
