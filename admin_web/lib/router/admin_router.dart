@@ -9,8 +9,10 @@ import 'package:campus_mate_admin/home/home_screen.dart';
 import 'package:campus_mate_admin/inquiries/inquiry_detail_screen.dart';
 import 'package:campus_mate_admin/inquiries/inquiry_item.dart';
 import 'package:campus_mate_admin/inquiries/inquiry_list_screen.dart';
+import 'package:campus_mate_admin/leave_reasons/leave_reasons_screen.dart';
 import 'package:campus_mate_admin/matching/matching_screen.dart';
 import 'package:campus_mate_admin/notices/notice_screen.dart';
+import 'package:campus_mate_admin/pair_game_questions/pair_game_question_screen.dart';
 import 'package:campus_mate_admin/reports/report_detail_screen.dart';
 import 'package:campus_mate_admin/reports/report_item.dart';
 import 'package:campus_mate_admin/reports/report_list_screen.dart';
@@ -198,8 +200,12 @@ Widget _sectionScreen(AdminSection section, String? id, Object? extra) {
     AdminSection.unknownDomains => const UnknownDomainsScreen(),
     // 서버 상태도 아래 주소가 따로 없다 — 어떤 주소로 와도 이 한 화면
     AdminSection.serverStatus => const ServerStatusScreen(),
+    // 탈퇴 사유도 아래 주소가 따로 없다(기간은 화면 안 칩) — 어떤 주소로 와도 이 한 화면
+    AdminSection.leaveReasons => const LeaveReasonsScreen(),
     AdminSection.actions => const ActionLogScreen(),
     AdminSection.fortuneMessages => const FortuneMessageScreen(),
+    // 우리 통할까 질문도 아래 주소가 따로 없다(넣기 · 끄기/켜기는 대화상자) — 어떤 주소로 와도 이 한 화면
+    AdminSection.pairGameQuestions => const PairGameQuestionScreen(),
   };
 }
 

@@ -150,10 +150,14 @@ class ReportSummary {
     required this.target,
     this.openReporters,
     this.preview,
+    this.reporter,
   });
 
   final String id;
   final ReportTargetType type;
+
+  /// 이 신고를 낸 사람(서버 reporter, 28-D). 칸이 없는 옛 응답이면 null.
+  final ReportReporter? reporter;
 
   /// 신고된 것(프로필 · 메시지 · 리뷰 · 투표 글 · 댓글)의 번호 — 글 가림 경로에 쓴다
   final String targetId;
@@ -171,6 +175,16 @@ class ReportSummary {
   final String? preview;
 
   bool get isOpen => status == ReportStatus.open;
+
+  /// 목록 "신고자" 칸. 옛 응답이면 "—". "닉네임 외 N명"(사용자 결정 12-12)은 열린 줄 · 신고자가 있는 줄에서만 —
+  /// open_reporters 는 그 대상의 열린 신고를 낸 서로 다른 신고자 수(탈퇴로 비워진 신고자는 안 셈)라, 이 줄의 신고자가
+  /// 그 안에 세어진 경우에만 N = open_reporters - 1 이 맞다(대장 결정 12-12). 닫힌 줄 · 탈퇴한 신고자는 한 사람만 적는다.
+  String get reporterCell {
+    final reporter = this.reporter;
+    if (reporter == null) return missingValue;
+    final others = isOpen && !reporter.isGone ? (openReporters ?? 0) - 1 : 0;
+    return others > 0 ? '${reporter.name} 외 $others명' : reporter.line;
+  }
 
   /// 표의 "대상 요약". 투표 글 · 댓글은 앞부분(preview)이 먼저, 없으면 닉네임으로 쓴다.
   String get targetSummary {
@@ -216,6 +230,7 @@ class ReportSummary {
           target: ReportTarget.fromJson(json['target_profile']),
           openReporters: json['open_reporters'] is int ? json['open_reporters'] as int : null,
           preview: json['preview'] is String ? json['preview'] as String : null,
+          reporter: ReportReporter.read(json),
         );
       }
     }
@@ -249,20 +264,50 @@ class ReportSnapshot {
   }
 }
 
+/// 신고한 사람(서버 reporter — 대상과 같은 모양). [person] 이 null 이면 탈퇴했거나 지워진 계정이다.
+class ReportReporter {
+  const ReportReporter(this.person);
+
+  static const String goneLabel = '탈퇴한 사용자';
+
+  final ReportTarget? person;
+
+  bool get isGone => person == null;
+
+  /// "닉네임 외 N명" 의 닉네임 자리
+  String get name => person?.displayName ?? goneLabel;
+
+  /// "닉네임 · 학교"(pen qR5h9 · GOWZe), 탈퇴는 "탈퇴한 사용자"
+  String get line {
+    final person = this.person;
+    return person == null ? goneLabel : '${person.displayName} · ${person.university}';
+  }
+
+  /// 응답에 reporter 칸이 없으면(옛 서버) null
+  static ReportReporter? read(Map<Object?, Object?> json) {
+    return json.containsKey('reporter') ? ReportReporter(ReportTarget.fromJson(json['reporter'])) : null;
+  }
+}
+
 /// 같은 대상(같은 사람)의 다른 신고 한 줄
 class OtherReport {
-  const OtherReport({required this.id, required this.reason, required this.status, required this.createdAt});
+  const OtherReport({required this.id, required this.reason, required this.status, required this.createdAt, this.reporter});
 
   final String id;
   final String reason;
   final ReportStatus status;
   final DateTime createdAt;
 
+  /// 그 신고를 낸 사람. 칸이 없는 옛 응답이면 null.
+  final ReportReporter? reporter;
+
   static OtherReport fromJson(Object? json) {
     if (json case {'id': final String id, 'reason': final String reason, 'status': final String status, 'created_at': final String createdAt}) {
       final state = ReportStatus.fromCode(status);
       final at = DateTime.tryParse(createdAt);
-      if (state != null && at != null) return OtherReport(id: id, reason: reason, status: state, createdAt: at);
+      if (state != null && at != null) {
+        return OtherReport(id: id, reason: reason, status: state, createdAt: at, reporter: ReportReporter.read(json));
+      }
     }
     throw const FormatException('다른 신고 한 줄의 모양이 아니에요');
   }

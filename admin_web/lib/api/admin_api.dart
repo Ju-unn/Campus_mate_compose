@@ -9,8 +9,10 @@ import 'package:campus_mate_admin/graduate/graduate_item.dart';
 import 'package:campus_mate_admin/heart_tasks/heart_task_item.dart';
 import 'package:campus_mate_admin/home/home_item.dart';
 import 'package:campus_mate_admin/inquiries/inquiry_item.dart';
+import 'package:campus_mate_admin/leave_reasons/leave_reason_item.dart';
 import 'package:campus_mate_admin/matching/matching_item.dart';
 import 'package:campus_mate_admin/notices/notice_item.dart';
+import 'package:campus_mate_admin/pair_game_questions/pair_game_question_item.dart';
 import 'package:campus_mate_admin/reports/report_item.dart';
 import 'package:campus_mate_admin/server_status/server_status_models.dart';
 import 'package:campus_mate_admin/unknown_domains/unknown_domain_item.dart';
@@ -232,6 +234,19 @@ class AdminApi {
     });
   }
 
+  /// 한국 시간 달별 매출, 오래된 순 · 정확히 [months] 줄(이번 달은 오늘까지)
+  Future<List<MonthlyRevenue>> billingMonthly({int months = 12}) {
+    return _read(send('GET', '/admin/billing/monthly', query: {'months': '$months'}), (body) {
+      if (body case {'months': final List<Object?> rows}) return [for (final row in rows) MonthlyRevenue.fromJson(row)];
+      throw const FormatException('달별 매출의 모양이 아니에요');
+    });
+  }
+
+  /// 탈퇴 사유 집계(PR #845). [days] 는 30 · 90(오늘 포함 한국 날짜), null 이면 전체. 경로에 'withdraw' 를 쓰지 않는다.
+  Future<LeaveReasonSummary> leaveReasons({int? days}) {
+    return _read(send('GET', '/admin/leave-reasons', query: days == null ? null : {'days': '$days'}), LeaveReasonSummary.fromJson);
+  }
+
   /// 최근 결제(시험 결제 제외), 최근 순 · 쪽당 [pageSize] — 누가 결제했는지. 주문 번호는 오지 않는다.
   Future<ListPage<BillingOrder>> billingRecent({int page = 1}) {
     return _page('/admin/billing/recent', {}, page, BillingOrder.fromJson, '최근 결제 목록');
@@ -338,6 +353,28 @@ class AdminApi {
   /// 지우기(사유 필수, 댓글 · 그림도 서버가 지운다)
   Future<void> deleteNotice(String id, String reason) async {
     return _read(send('DELETE', _idPath('/admin/notices', id), body: {'reason': reason.trim()}), (_) {});
+  }
+
+  // 우리 통할까 질문 — 서버 계약은 backend/app/admin/pair_game_questions.py. 목록 · 넣기 · 끄기/켜기만(지우기 · 글 고치기 없음).
+
+  /// 모든 질문(꺼진 것 포함), 번호 순 — 쪽 나눔 없이 한 번에.
+  Future<List<PairGameQuestion>> listPairGameQuestions() {
+    return _read(send('GET', '/admin/pair-game-questions'), (body) {
+      if (body case {'items': final List<Object?> rows}) return [for (final row in rows) PairGameQuestion.fromJson(row)];
+      throw const FormatException('질문 목록의 모양이 아니에요');
+    });
+  }
+
+  /// 번호는 서버가 그 주제의 다음 번호로 정한다(다 차면 409 topic_full). 응답 본문(넣은 한 줄)은 읽지 않는다 —
+  /// 들어갔는데 모양이 틀려 실패로 보이면 다시 눌러 질문이 둘 생긴다.
+  Future<void> createPairGameQuestion({required String topic, required String optionA, required String optionB}) async {
+    final body = {'topic': topic, 'option_a': optionA.trim(), 'option_b': optionB.trim()};
+    return _read(send('POST', '/admin/pair-game-questions', body: body), (_) {});
+  }
+
+  /// 끄기 · 켜기. 이미 그 상태면 그대로 200, 주제의 켜진 질문이 바닥(5개)이면 409 too_few_active.
+  Future<void> setPairGameQuestionActive(int id, {required bool active}) async {
+    return _read(send('PATCH', '/admin/pair-game-questions/$id', body: {'active': active}), (_) {});
   }
 
   /// 경로에 넣는 번호로 받는 글자: 영숫자와 하이픈(서버 번호는 UUID). 주소창 링크의 `..%2Fme` 를 go_router 가 `../me` 로

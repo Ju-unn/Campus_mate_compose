@@ -170,6 +170,71 @@ void main() {
       expect((styleOf(tester, first).fontSize, styleOf(tester, first).color), (14, AdminColors.body));
     });
 
+    /// 28-D: 이 신고 · 다른 신고 모두 신고자 칸이 있는 새 서버 응답
+    FakeReportServer withReporters({bool gone = false}) {
+      final server = FakeReportServer([
+        reportRow('r1', target: targetProfile(), reporter: gone ? null : targetProfile(id: 'q1', nickname: '닉네임C', university: '고려대학교')),
+      ]);
+      server.others['p1'] = [
+        otherReport('o1', createdAt: '2026-10-18T00:10:00+00:00', reporter: targetProfile(id: 'q2', nickname: '닉네임D')),
+        otherReport('o2', reason: 'spam', createdAt: '2026-10-17T11:44:00+00:00', reporter: null),
+      ];
+      return server;
+    }
+
+    testWidgets('신고자 카드(CmBNz): 대상 요약 아래 16 · 556×151 — 제목 "신고자" → 닉네임 · 학교 · 상태 줄(이름 88 web-muted · 값 14/600 web-ink)', (tester) async {
+      await openDetail(tester, server: withReporters());
+
+      expect(tester.getRect(card('reporter')), const Rect.fromLTWH(272, 288 + 178 + 16, 556, 151));
+      final box = tester.widget<Container>(card('reporter'));
+      expect((box.decoration! as BoxDecoration).color, AdminColors.surface);
+      expect((box.foregroundDecoration! as BoxDecoration).border, Border.all(color: AdminColors.outline));
+      final title = inCard('reporter', find.text('신고자'));
+      expect((styleOf(tester, title).fontSize, styleOf(tester, title).fontWeight, styleOf(tester, title).color), (16, FontWeight.w700, AdminColors.ink));
+      final rows = [('닉네임', '닉네임C'), ('학교', '고려대학교'), ('상태', '정상')];
+      for (final (i, (name, value)) in rows.indexed) {
+        final key = inCard('reporter', find.text(name));
+        final val = inCard('reporter', find.text(value));
+        expect(tester.getRect(key).left, 296, reason: name);
+        expect(tester.getRect(val).left, 296 + 88 + 12, reason: value);
+        expect(tester.getRect(val).top, 482 + 24 + 22 + 8 + i * (19 + 8), reason: value);
+        expect((styleOf(tester, key).fontSize, styleOf(tester, key).color), (14, AdminColors.muted));
+        expect((styleOf(tester, val).fontWeight, styleOf(tester, val).color), (FontWeight.w600, AdminColors.ink));
+      }
+    });
+
+    testWidgets('탈퇴한 신고자면 신고자 카드 닉네임 "탈퇴한 사용자", 학교 · 상태 "—"', (tester) async {
+      await openDetail(tester, server: withReporters(gone: true));
+
+      expect(inCard('reporter', find.text('탈퇴한 사용자')), findsOneWidget);
+      expect(inCard('reporter', find.text('—')), findsNWidgets(2));
+    });
+
+    testWidgets('다른 신고 카드(GOWZe): 줄마다 신고 글 14 web-body → 2 → "신고자 · 닉네임 · 학교" 12 web-muted, 탈퇴는 "신고자 · 탈퇴한 사용자"', (tester) async {
+      await openDetail(tester, server: withReporters());
+
+      final first = inCard('others', find.text('욕설·비방·혐오 · 2026-10-18 09:10 · 열림'));
+      final who = inCard('others', find.text('신고자 · 닉네임D · 연세대학교'));
+      expect(tester.getRect(first).top, 146 + 24 + 22 + 8);
+      expect(tester.getRect(who).top, tester.getRect(first).bottom + 2);
+      expect(tester.getRect(who).height, 16);
+      expect((styleOf(tester, who).fontSize, styleOf(tester, who).fontWeight, styleOf(tester, who).color), (12, FontWeight.w400, AdminColors.muted));
+      final second = inCard('others', find.text('광고·스팸 · 2026-10-17 20:44 · 열림'));
+      expect(tester.getRect(second).top, 146 + 24 + 22 + 8 + 37 + 8);
+      final gone = inCard('others', find.text('신고자 · 탈퇴한 사용자'));
+      expect(styleOf(tester, gone).color, AdminColors.muted);
+      expect(tester.getRect(card('others')).height, 24 + 22 + 8 + 37 + 8 + 37 + 24);
+    });
+
+    testWidgets('reporter 칸이 없는 옛 서버 응답이면 신고자 카드 · 다른 신고의 신고자 줄 없이 그대로 그린다', (tester) async {
+      await openDetail(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(card('reporter'), findsNothing);
+      expect(inCard('others', find.textContaining('신고자 ·')), findsNothing);
+      expect(tester.getRect(card('others')).height, 124);
+    });
+
     testWidgets('조치 카드(eKM6S): 단추 44 · 사이 8, 줄 사이 12, 안내 12 web-muted 줄 1.5', (tester) async {
       await openDetail(tester);
 

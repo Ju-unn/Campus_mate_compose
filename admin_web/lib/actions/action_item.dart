@@ -60,6 +60,9 @@ class ActionRow {
       'fortune_message_create' => '쪽지 넣기',
       'fortune_message_disable' => '쪽지 끄기',
       'fortune_message_enable' => '쪽지 켜기',
+      'pair_game_question_create' => '질문 넣기',
+      'pair_game_question_activate' => '질문 켜기',
+      'pair_game_question_deactivate' => '질문 끄기',
       _ => action,
     };
   }
@@ -80,6 +83,7 @@ class ActionRow {
       'friend_review' => '리뷰',
       'inquiry' => '문의',
       'fortune_message' => '쪽지',
+      'pair_game_question' => '질문',
       _ => type,
     };
     return '$kind ${id.length > 8 ? id.substring(0, 8) : id}…';

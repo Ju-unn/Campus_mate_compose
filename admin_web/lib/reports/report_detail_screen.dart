@@ -229,6 +229,11 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                     _CopyCard(detail: detail, onOpenPhoto: (url) => showPhotoZoom(context, url)),
                     const SizedBox(height: AdminSpacing.md),
                     _TargetCard(detail: detail),
+                    // 신고자 칸이 없는 옛 서버 응답이면 카드를 두지 않는다
+                    if (detail.summary.reporter case final reporter?) ...[
+                      const SizedBox(height: AdminSpacing.md),
+                      _ReporterCard(reporter: reporter),
+                    ],
                   ],
                 ),
               ),
@@ -572,7 +577,29 @@ class _TargetCard extends StatelessWidget {
   }
 }
 
-/// 같은 대상의 다른 신고(kZJtf): 줄마다 "사유 · 시각 · 상태" 14 web-body(최근 순 최대 20 — 서버)
+/// 신고자(28-D CmBNz): 닉네임 · 학교 · 상태. 탈퇴했거나 지워진 신고자는 닉네임 "탈퇴한 사용자", 나머지 "—".
+class _ReporterCard extends StatelessWidget {
+  const _ReporterCard({required this.reporter});
+
+  final ReportReporter reporter;
+
+  @override
+  Widget build(BuildContext context) {
+    final person = reporter.person;
+    return _Card(
+      cardKey: const ValueKey('report-reporter'),
+      title: '신고자',
+      children: [
+        _InfoRow(name: '닉네임', value: reporter.name),
+        _InfoRow(name: '학교', value: person?.university),
+        _InfoRow(name: '상태', value: person?.statusLabel),
+      ],
+    );
+  }
+}
+
+/// 같은 대상의 다른 신고(kZJtf · 28-D GOWZe): 줄마다 "사유 · 시각 · 상태" 14 web-body → 2 → "신고자 · …" 12 web-muted
+/// (최근 순 최대 20 — 서버). 신고자 칸이 없는 옛 응답이면 둘째 줄이 없다.
 class _OthersCard extends StatelessWidget {
   const _OthersCard({required this.detail});
 
@@ -589,7 +616,16 @@ class _OthersCard extends StatelessWidget {
           ? [Text('다른 신고가 없어요', style: AdminTypography.sm.copyWith(height: AdminTypography.smBox, color: AdminColors.muted))]
           : [
               for (final other in others)
-                Text('${reportReasonLabel(other.reason)} · ${formatSubmittedAt(other.createdAt)} · ${other.status.label}', style: _bodyLine),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${reportReasonLabel(other.reason)} · ${formatSubmittedAt(other.createdAt)} · ${other.status.label}', style: _bodyLine),
+                    if (other.reporter case final reporter?) ...[
+                      const SizedBox(height: 2), // pen GOWZe 줄 묶음 gap 2 — 간격 표에 없는 값
+                      Text('신고자 · ${reporter.line}', style: AdminTypography.xs.copyWith(height: AdminTypography.xsBox, color: AdminColors.muted)),
+                    ],
+                  ],
+                ),
             ],
     );
   }

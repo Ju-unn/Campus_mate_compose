@@ -14,6 +14,51 @@ void main() {
     expect(formatWon(0), '₩0');
   });
 
+  group('달별 매출(28-C)', () {
+    Map<String, Object?> month(String key, {int google = 0, int googleCount = 0, int apple = 0, int appleCount = 0}) => {
+      'month': key,
+      'revenue_krw': google + apple,
+      'order_count': googleCount + appleCount,
+      'refunded_krw': 0,
+      'google': {'revenue_krw': google, 'order_count': googleCount},
+      'apple': {'revenue_krw': apple, 'order_count': appleCount},
+    };
+    // 2026-12-12 15:00 KST
+    final now = DateTime.utc(2026, 12, 12, 6);
+
+    test('서버 한 줄(/admin/billing/monthly)을 읽는다', () {
+      final row = MonthlyRevenue.fromJson(month('2026-11', google: 89400, googleCount: 10, apple: 57300, appleCount: 11));
+
+      expect(row.month, '2026-11');
+      expect((row.total.krw, row.total.count), (146700, 21));
+      expect((row.google.krw, row.google.count), (89400, 10));
+      expect((row.apple.krw, row.apple.count), (57300, 11));
+      expect(() => MonthlyRevenue.fromJson({'month': '2026-11'}), throwsFormatException);
+    });
+
+    test('표 칸(N5pP6): 달 · 합계 · 구글 금액 · 구글 건수 · 애플 금액 · 애플 건수, 금액은 ₩ 없이 쉼표', () {
+      final row = MonthlyRevenue.fromJson(month('2026-11', google: 89400, googleCount: 10, apple: 57300, appleCount: 11));
+
+      expect(monthlyCells(row, now), ['2026-11', '146,700', '89,400', '10', '57,300', '11']);
+    });
+
+    test('이번 달(한국 시간)은 "(n일까지)"', () {
+      final row = MonthlyRevenue.fromJson(month('2026-12', google: 11400, googleCount: 2, apple: 37500, appleCount: 8));
+
+      expect(monthlyCells(row, now), ['2026-12 (12일까지)', '48,900', '11,400', '2', '37,500', '8']);
+      // UTC 로는 11월 30일 16:00 이지만 한국은 12월 1일
+      expect(monthlyCells(row, DateTime.utc(2026, 11, 30, 16)).first, '2026-12 (1일까지)');
+    });
+
+    test('결제가 없는 달은 값 칸이 모두 "—", 한 스토어만 없으면 그 스토어 두 칸만 "—"', () {
+      expect(monthlyCells(MonthlyRevenue.fromJson(month('2026-10')), now), ['2026-10', '—', '—', '—', '—', '—']);
+      expect(
+        monthlyCells(MonthlyRevenue.fromJson(month('2026-09', apple: 3000, appleCount: 1)), now),
+        ['2026-09', '3,000', '—', '—', '3,000', '1'],
+      );
+    });
+  });
+
   test('월 · 날짜 글자는 서버 한국 날짜를 시간대 계산 없이 그대로 자른다', () {
     expect(formatMonth('2026-10'), '2026년 10월');
     expect(formatMonth('2026-09'), '2026년 9월');
@@ -75,6 +120,7 @@ void main() {
       expect([storeName('play_store'), storeName('app_store')], ['구글 플레이', '앱스토어']);
       expect([heartReasonLabel('free_task'), heartReasonLabel('extra_card'), heartReasonLabel('admin_adjust'), heartReasonLabel('zzz')], ['무료 인증샷 보상', '카드 열기', '관리자 조정', 'zzz']);
       expect(heartReasonLabel('fortune_cookie'), '포춘쿠키');
+      expect(heartReasonLabel('pair_game'), '우리 통할까?');
     });
 
     test('상품 이름: heart_N 이면 "하트 N개", 모르는 id 는 id 글자 그대로', () {
