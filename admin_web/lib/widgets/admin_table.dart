@@ -39,14 +39,16 @@ class AdminCellText extends StatelessWidget {
 
 /// pen Web/Table(A4 gVa8u · A5 VY7a0 · A8 AxOrD): 폭 가득 · 모서리 14 · web-surface · web-outline 1 · 잘라냄. 머리줄 44 web-surface-strong ·
 /// 머리 칸(JEldh) 12/700 web-muted · 좌우 16, 줄 52 · 아래 web-hairline 1 · 칸(mV3eq) 14 web-ink · 좌우 16.
-/// 열 폭은 [columns]. [fillLast] 면 마지막 열이 남는 폭을 채운다(A5 상세 · A8 못 거둔 표).
+/// 열 폭은 [columns]. [fillLast] 면 마지막 열이, [fillAt] 을 주면 그 열이 남는 폭을 채운다
+/// (A5 상세 · A8 못 거둔 표는 마지막 열, A8 달별 매출 표는 첫 열 — 그 열의 [columns] 값은 쓰지 않는다).
 class AdminTable extends StatelessWidget {
-  const AdminTable({super.key, required this.columns, required this.heads, required this.rows, this.fillLast = false, this.sort});
+  const AdminTable({super.key, required this.columns, required this.heads, required this.rows, this.fillLast = false, this.fillAt, this.sort});
 
   final List<double> columns;
   final List<String> heads;
   final List<AdminTableRow> rows;
   final bool fillLast;
+  final int? fillAt;
 
   /// 머리 칸 정렬. null 이면 머리 칸은 글자뿐이다(다른 표는 그대로).
   final AdminTableSort? sort;
@@ -100,7 +102,7 @@ class AdminTable extends StatelessWidget {
 
     return Row(
       children: [
-        for (final (i, child) in cells.indexed) cell(fillLast && i == cells.length - 1 ? null : columns[i], child),
+        for (final (i, child) in cells.indexed) cell(i == (fillAt ?? (fillLast ? cells.length - 1 : null)) ? null : columns[i], child),
       ],
     );
   }

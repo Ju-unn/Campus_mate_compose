@@ -30,6 +30,26 @@ void main() {
 
   Finder headTap(String head) => find.ancestor(of: find.text(head), matching: find.byType(InkWell));
 
+  testWidgets('fillAt 을 주면 그 열이 남는 폭을 채운다(달별 매출 표의 첫 열 "달")', (tester) async {
+    tester.view.physicalSize = const Size(1000, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: AdminTable(
+          columns: const [0, 200, 100],
+          fillAt: 0,
+          heads: const ['달', '합계', '건수'],
+          rows: const [AdminTableRow(cells: [Text('a'), Text('b'), Text('c')])],
+        ),
+      ),
+    ));
+
+    expect(tester.getRect(find.text('합계')).left, 1000 - 300 + 16);
+    expect(tester.getRect(find.text('건수')).left, 1000 - 100 + 16);
+    expect(tester.getRect(find.text('b')).left, 1000 - 300 + 16);
+  });
+
   testWidgets('정렬을 주지 않으면 머리 칸은 글자뿐(누를 곳 · 화살표 없음)', (tester) async {
     await pump(tester);
 

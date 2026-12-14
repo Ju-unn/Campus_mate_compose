@@ -91,19 +91,22 @@ void main() {
     expect(go(r, ready, GatePaths.loading), '/reports');
   });
 
-  test('왼쪽 메뉴는 졸업생(3번째) · 문의(신고 다음) · 공지사항(문의 다음) · 서버 상태(작업 기록 위) · 포춘쿠키 쪽지 · 우리 통할까 질문(맨 끝)을 포함해 14개, pen A10 순서에 문의 · 공지사항 · 서버 상태(BQyo6)를 끼운 순서', () {
+  test('왼쪽 메뉴는 졸업생(3번째) · 문의(신고 다음) · 공지사항(문의 다음) · 서버 상태(작업 기록 위) · 포춘쿠키 쪽지 · 우리 통할까 질문(맨 끝)을 포함해 15개(탈퇴 사유는 사용자 아래 — pen 28-E G0V7v2), pen A10 순서에 문의 · 공지사항 · 서버 상태(BQyo6)를 끼운 순서', () {
     expect(
       AdminSection.values.map((s) => s.label),
-      ['홈', '인증샷 검수', '졸업생', '신고', '문의', '공지사항', '매칭', '사용자', '결제', '미등록 학교 메일', '서버 상태', '작업 기록', '포춘쿠키 쪽지', '우리 통할까 질문'],
+      ['홈', '인증샷 검수', '졸업생', '신고', '문의', '공지사항', '매칭', '사용자', '탈퇴 사유', '결제', '미등록 학교 메일', '서버 상태', '작업 기록', '포춘쿠키 쪽지', '우리 통할까 질문'],
     );
     expect(AdminSection.matching.path, '/matching');
     expect(AdminSection.graduates.path, '/graduates');
     expect(AdminSection.inquiries.path, '/inquiries');
     expect(AdminSection.notices.path, '/notices');
     expect(AdminSection.serverStatus.path, '/server-status');
+    expect(AdminSection.leaveReasons.path, '/leave-reasons');
     expect(AdminSection.fortuneMessages.path, '/fortune-messages');
     expect(AdminSection.pairGameQuestions.path, '/pair-game-questions');
-    expect(AdminSection.values.map((s) => s.path).toSet(), hasLength(14));
+    expect(AdminSection.values.map((s) => s.path).toSet(), hasLength(15));
+    // 관리자 주소에 'withdraw' 를 쓰지 않는다(서버 tests/admin/test_admin_route_names.py 와 같은 규칙)
+    expect(AdminSection.values.where((s) => s.path.contains('withdraw') || s.name.contains('withdraw')), isEmpty);
   });
 
   test('구글 로그인이 실패해 돌아오면(?error=) 로그인 화면에 실패 표시를 달아 보낸다', () {

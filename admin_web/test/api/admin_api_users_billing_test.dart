@@ -294,6 +294,23 @@ void main() {
       expect(short.items.single.refundedAt, DateTime.utc(2026, 10, 10, 9, 20));
     });
 
+    test('달별 매출: GET /admin/billing/monthly?months=12, 서버 순서(오래된 순) 그대로', () async {
+      final api = apiWith((request) => json(200, {'months': [monthRow('2026-11', google: 89400, googleCount: 10), monthRow('2026-12', apple: 37500, appleCount: 8)]}));
+
+      final months = await api.billingMonthly();
+
+      expect(requests.single.method, 'GET');
+      expect(requests.single.url.path, '/admin/billing/monthly');
+      expect(requests.single.url.queryParameters, {'months': '12'});
+      expect(months.map((m) => (m.month, m.total.krw, m.google.count, m.apple.krw)), [('2026-11', 89400, 10, 0), ('2026-12', 37500, 0, 37500)]);
+    });
+
+    test('달별 매출 모양이 틀리면 실패로 다룬다', () async {
+      final api = apiWith((request) => json(200, {'rows': <Object?>[]}));
+
+      await expectLater(api.billingMonthly(), throwsA(isA<AdminApiFailure>()));
+    });
+
     test('환불이 잦은 계정: 경로 frequent-returns(금지어 refund 없음) · 쪽만 · 줄 차례 그대로', () async {
       final api = apiWith((request) => json(200, {'items': [returnedRow(), returnedRow(id: 'u7', nickname: null, count: 1)], 'total': 2, 'page': 1, 'size': 20}));
 

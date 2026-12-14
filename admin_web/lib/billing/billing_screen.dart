@@ -3,6 +3,7 @@ import 'package:campus_mate_admin/billing/billing_controller.dart';
 import 'package:campus_mate_admin/billing/billing_item.dart';
 import 'package:campus_mate_admin/billing/revenue_chart.dart';
 import 'package:campus_mate_admin/heart_tasks/heart_task_item.dart' show formatSubmittedAt;
+import 'package:campus_mate_admin/providers.dart';
 import 'package:campus_mate_admin/reports/report_item.dart' show missingValue;
 import 'package:campus_mate_admin/theme/admin_colors.dart';
 import 'package:campus_mate_admin/theme/admin_spacing.dart';
@@ -84,6 +85,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       ),
       below,
       if (data != null) ...[
+        _MonthlyCard(months: data.months, now: ref.watch(clockProvider)()),
         if (orders != null) _OrderResult(orders: orders),
         ..._recent(data),
         ..._shortfall(data),
@@ -322,6 +324,50 @@ class _ChartCard extends StatelessWidget {
       title: '최근 30일 매출 (원)',
       pill: '최근 30일 · 시험 결제 제외',
       child: RevenueChart(days: days),
+    );
+  }
+}
+
+/// 달별 매출 카드(28-C fWGAz): 안쪽 24 · 세로 12 — 제목 16/700 → 힌트 12 web-muted → 표(N5pP6, 최근 달이 위).
+/// 열: 달(남는 폭) · 합계 160 · 구글 금액 160 · 구글 건수 110 · 애플 금액 160 · 애플 건수 110.
+class _MonthlyCard extends StatelessWidget {
+  const _MonthlyCard({required this.months, required this.now});
+
+  final List<MonthlyRevenue> months;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('monthly-card'),
+      padding: const EdgeInsets.all(AdminSpacing.lg),
+      decoration: _cardBox(),
+      foregroundDecoration: _cardBorder(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text('달별 매출 (원)', style: AdminTypography.md.copyWith(fontWeight: FontWeight.w700, height: AdminTypography.mdBox, color: AdminColors.ink)),
+          ),
+          const SizedBox(height: AdminSpacing.sm),
+          Text('수수료 전 · 테스트 결제 · 수동 지급 제외 · 한국 시간 기준', style: AdminTypography.xs.copyWith(height: AdminTypography.xsBox, color: AdminColors.muted)),
+          const SizedBox(height: AdminSpacing.sm),
+          AdminTable(
+            key: const ValueKey('monthly-table'),
+            columns: const [0, 160, 160, 110, 160, 110],
+            fillAt: 0,
+            heads: const ['달', '합계', '구글 금액', '구글 건수', '애플 금액', '애플 건수'],
+            rows: [
+              for (final month in months.reversed)
+                AdminTableRow(
+                  rowKey: ValueKey('monthly-row-${month.month}'),
+                  cells: [for (final text in monthlyCells(month, now)) AdminCellText(text)],
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

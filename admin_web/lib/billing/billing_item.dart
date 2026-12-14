@@ -2,13 +2,62 @@
 /// 주문 번호(store_order_id)는 응답에 와도 읽지 않는다 — 모델 · 화면 상태에 남기지 않는다(대장 결정 8).
 library;
 
+import 'package:campus_mate_admin/reports/report_item.dart' show missingValue;
 import 'package:campus_mate_admin/widgets/status_badge.dart';
 
+/// "1,284,000"(달별 매출 표 — ₩ 없음)
+String formatAmount(int won) {
+  final grouped = won.abs().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+  return '${won < 0 ? '-' : ''}$grouped';
+}
+
 /// "₩1,284,000"
-String formatWon(int won) {
-  final digits = won.abs().toString();
-  final grouped = digits.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
-  return '${won < 0 ? '-' : ''}₩$grouped';
+String formatWon(int won) => won < 0 ? '-₩${formatAmount(-won)}' : '₩${formatAmount(won)}';
+
+/// 금액 · 건수 한 묶음(합계 또는 한 스토어)
+typedef RevenueCount = ({int krw, int count});
+
+/// 달별 매출 한 줄(서버 `/admin/billing/monthly` — 한국 시간 구매 달, 시험 결제 · 환불 제외, 오래된 순)
+class MonthlyRevenue {
+  const MonthlyRevenue({required this.month, required this.total, required this.google, required this.apple});
+
+  /// "2026-11"
+  final String month;
+  final RevenueCount total;
+  final RevenueCount google;
+  final RevenueCount apple;
+
+  static MonthlyRevenue fromJson(Object? json) {
+    if (json case {
+      'month': final String month,
+      'revenue_krw': final int krw,
+      'order_count': final int count,
+      'google': {'revenue_krw': final int googleKrw, 'order_count': final int googleCount},
+      'apple': {'revenue_krw': final int appleKrw, 'order_count': final int appleCount},
+    }) {
+      return MonthlyRevenue(
+        month: month,
+        total: (krw: krw, count: count),
+        google: (krw: googleKrw, count: googleCount),
+        apple: (krw: appleKrw, count: appleCount),
+      );
+    }
+    throw const FormatException('달별 매출 한 줄의 모양이 아니에요');
+  }
+}
+
+/// 달별 매출 표 칸 6개(pen N5pP6): 달 · 합계 · 구글 금액 · 구글 건수 · 애플 금액 · 애플 건수.
+/// 이번 달(한국 시간 [now])은 "2026-12 (12일까지)". 결제가 없는 묶음은 금액 · 건수 모두 "—"(pen 2026-10 줄).
+List<String> monthlyCells(MonthlyRevenue row, DateTime now) {
+  final kst = now.toUtc().add(const Duration(hours: 9));
+  final thisMonth = '${kst.year}-${kst.month.toString().padLeft(2, '0')}';
+  List<String> pair(RevenueCount part) => part.count == 0 ? [missingValue, missingValue] : [formatAmount(part.krw), '${part.count}'];
+  return [
+    row.month == thisMonth ? '${row.month} (${kst.day}일까지)' : row.month,
+    pair(row.total).first,
+    ...pair(row.google),
+    ...pair(row.apple),
+  ];
 }
 
 /// 서버 월 "2026-10" → "2026년 10월"(앞의 0 은 뗀다)

@@ -127,10 +127,10 @@ class _Filters extends StatelessWidget {
   }
 }
 
-/// 표 열(pen 값표 ①): 대상 종류 110 · 신고 사유 170 · 신고자 수 90 · 대상 요약 230 · 접수 시각 160 · 지난 시간 150 · 상태 110.
-/// 1440 에서는 남는 폭이 오른쪽에 빈다. 최소 창(1280)에서는 대상 요약만 줄어든다(합 1020 > 칸 976).
-const List<double> _columns = [110, 170, 90, 230, 160, 150, 110];
-const int _flexColumn = 3;
+/// 표 열(pen 28-D 머리 줄 Yzowr): 대상 종류 110 · 신고 사유 130 · 신고자 수 90 · 대상 요약 210 · 신고자 190 · 접수 시각 160 ·
+/// 지난 시간 136 · 상태 110 = 1136(1440 의 표 폭). 최소 창(1280, 칸 976)에서는 대상 요약 · 신고자만 210:190 으로 줄어든다.
+const List<double> _columns = [110, 130, 90, 210, 190, 160, 136, 110];
+const Set<int> _flexColumns = {3, 4};
 
 /// pen gVa8u: 폭 가득 · 모서리 14 · web-surface · web-outline 1 · 잘라냄. 머리줄(vUnj0) 44 web-surface-strong ·
 /// 머리 칸(JEldh) 12/700 web-muted · 좌우 16, 줄 52 · 아래 web-hairline 1 · 칸(mV3eq) 14 web-ink · 좌우 16.
@@ -141,7 +141,7 @@ class _Table extends StatelessWidget {
   final DateTime now;
   final ValueChanged<ReportSummary> onOpen;
 
-  static const List<String> _heads = ['대상 종류', '신고 사유', '신고자 수', '대상 요약', '접수 시각', '접수 뒤 지난 시간', '상태'];
+  static const List<String> _heads = ['대상 종류', '신고 사유', '신고자 수', '대상 요약', '신고자', '접수 시각', '접수 뒤 지난 시간', '상태'];
 
   @override
   Widget build(BuildContext context) {
@@ -172,16 +172,18 @@ class _Table extends StatelessWidget {
                 key: ValueKey('report-row-line-${item.id}'),
                 decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AdminColors.hairline))),
                 child: _Cells([
-                  for (final text in [
-                    item.type.listLabel,
-                    reportReasonLabel(item.reason),
+                  for (final (text, color) in [
+                    (item.type.listLabel, AdminColors.ink),
+                    (reportReasonLabel(item.reason), AdminColors.ink),
                     // 같은 대상의 열린 신고자 수(서버 open_reporters). 대상 계정이 지워졌거나 옛 응답이면 "—"
-                    item.target == null ? missingValue : (item.openReporters == null ? missingValue : '${item.openReporters}명'),
-                    item.targetSummary,
-                    formatSubmittedAt(item.createdAt),
-                    formatElapsed(item.createdAt, now),
+                    (item.target == null ? missingValue : (item.openReporters == null ? missingValue : '${item.openReporters}명'), AdminColors.ink),
+                    (item.targetSummary, AdminColors.ink),
+                    // 탈퇴한 신고자는 web-muted(pen y8C6e)
+                    (item.reporterCell, (item.reporter?.isGone ?? false) ? AdminColors.muted : AdminColors.ink),
+                    (formatSubmittedAt(item.createdAt), AdminColors.ink),
+                    (formatElapsed(item.createdAt, now), AdminColors.ink),
                   ])
-                    Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: cellStyle),
+                    Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: cellStyle.copyWith(color: color)),
                   StatusBadge(item.status.badgeLabel, tone: reportStatusTone(item.status)),
                 ]),
               ),
@@ -203,8 +205,9 @@ class _Cells extends StatelessWidget {
     return Row(
       children: [
         for (final (i, cell) in cells.indexed)
-          if (i == _flexColumn)
-            Flexible(child: _cell(_columns[i], cell))
+          if (_flexColumns.contains(i))
+            // 폭 비율대로 나눠 1440 에서는 pen 폭 그대로, 좁으면 같이 줄어든다
+            Flexible(flex: _columns[i].round(), child: _cell(_columns[i], cell))
           else
             _cell(_columns[i], cell),
       ],
