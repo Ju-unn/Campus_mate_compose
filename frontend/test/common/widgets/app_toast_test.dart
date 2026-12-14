@@ -53,6 +53,19 @@ void main() {
     expect(tester.getSize(find.byType(AppToast)).height, 60);
   });
 
+  // 우리 통할까? 안내 토스트(두 줄 가운데)만 textAlign 을 준다 — 안 주면 Text 에 넘기지 않아 지금과 같다.
+  testWidgets('textAlign 을 안 주면 Text 의 textAlign 은 null(지금 그대로), 주면 그 값이 Text 로 간다', (tester) async {
+    await pumpToast(tester, '기본');
+    expect(tester.widget<Text>(find.text('기본')).textAlign, isNull);
+
+    await tester.pumpWidget(const MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Center(child: AppToast(label: '가운데', textAlign: TextAlign.center)),
+    ));
+    expect(tester.widget<Text>(find.text('가운데')).textAlign, TextAlign.center);
+  });
+
   testWidgets('leading 이 없으면 글자만 그리고 앞 간격도 없다(15d-3)', (tester) async {
     await tester.pumpWidget(const MaterialApp(localizationsDelegates: AppLocalizations.localizationsDelegates, supportedLocales: AppLocalizations.supportedLocales, home: Center(child: AppToast(label: '하트 5개를 받았어요'))));
 

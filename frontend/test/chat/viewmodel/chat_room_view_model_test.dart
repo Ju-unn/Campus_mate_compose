@@ -14,6 +14,9 @@ import 'package:campus_mate/common/failure.dart';
 import 'package:campus_mate/common/result.dart';
 import 'package:campus_mate/core/http/api_client.dart';
 import 'package:campus_mate/core/http/http_send.dart';
+import 'package:campus_mate/me/model/repository/me_repository_provider.dart';
+import 'package:campus_mate/me/viewmodel/my_profile_provider.dart';
+import 'package:campus_mate/pair_game/model/data/pair_game_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -21,6 +24,7 @@ import 'package:http/testing.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show GoTrueClient, Session;
 
+import '../../me/model/repository/fake_me_repository.dart';
 import '../model/repository/fake_chat_repository.dart';
 
 void main() {
@@ -329,6 +333,188 @@ void main() {
 
     expect(repository.roomFetchCount, 2);
     expect(container.read(chatRoomViewModelProvider('m1')).isPartnerGone, isTrue);
+  });
+
+  group('우리 통할까? 줄', () {
+    final myTurn = PairGameState(
+      status: PairGameStatus.myTurn,
+      startedByMe: false,
+      expiresAt: DateTime.utc(2126, 12, 15),
+    );
+
+    test('방에 있는 동안 상대가 게임을 시작하면 머리말을 조용히 다시 읽어 「나도 하기」 상태를 받는다', () async {
+      final container = containerFor();
+      await opened(container);
+      repository.room = Success(roomFixture(pairGame: myTurn));
+
+      stream.push(messageFixture(id: 'pg-1', kind: MessageKind.pairGame, body: '우리 통할까? 게임을 시작했어요'));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(repository.roomFetchCount, 2);
+      expect(container.read(chatRoomViewModelProvider('m1')).room!.pairGame!.status, PairGameStatus.myTurn);
+    });
+
+    test('결과 줄이 오면 머리말을 다시 읽어 결과를 받는다', () async {
+      repository.room = Success(roomFixture(pairGame: myTurn));
+      final container = containerFor();
+      await opened(container);
+      repository.room = Success(roomFixture(
+        pairGame: PairGameState(
+          status: PairGameStatus.finished,
+          startedByMe: false,
+          expiresAt: DateTime.utc(2126, 12, 15),
+          result: const PairGameResult(sameCount: 0, same: [], myHearts: 5),
+        ),
+      ));
+
+      stream.push(messageFixture(id: 'pg-2', kind: MessageKind.pairGameResult, body: '우리 통할까? 결과가 나왔어요'));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(repository.roomFetchCount, 2);
+      expect(container.read(chatRoomViewModelProvider('m1')).room!.pairGame!.result!.myHearts, 5);
+    });
+
+    test('머리말이 이미 아는 게임이면 시작 줄로 다시 읽지 않는다', () async {
+      repository.room = Success(roomFixture(pairGame: myTurn));
+      repository.messages = Success(MessagePage(
+        messages: [messageFixture(id: 'pg-1', kind: MessageKind.pairGame, body: '우리 통할까? 게임을 시작했어요')],
+        hasMore: false,
+      ));
+
+      await opened(containerFor());
+      await Future<void>.delayed(Duration.zero);
+
+      expect(repository.roomFetchCount, 1);
+    });
+
+    test('머리말을 읽은 뒤 첫 페이지에 시작 줄이 끼어 들어왔으면 머리말을 다시 읽는다', () async {
+      repository.messages = Success(MessagePage(
+        messages: [messageFixture(id: 'pg-1', kind: MessageKind.pairGame, body: '우리 통할까? 게임을 시작했어요')],
+        hasMore: false,
+      ));
+      repository.onFetchMessages = () => repository.room = Success(roomFixture(pairGame: myTurn));
+
+      final container = containerFor();
+      await opened(container);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(repository.roomFetchCount, 2);
+      expect(container.read(chatRoomViewModelProvider('m1')).room!.pairGame, isNotNull);
+    });
+
+    test('문제 화면에서 돌아오면 머리말만 다시 읽는다 — 시작 줄이 실시간으로 안 왔어도 「나도 하기」로 간다', () async {
+      final container = containerFor();
+      await opened(container);
+      repository.room = Success(roomFixture(pairGame: myTurn));
+
+      await container.read(chatRoomViewModelProvider('m1').notifier).refreshRoom();
+
+      expect(repository.roomFetchCount, 2);
+      expect(container.read(chatRoomViewModelProvider('m1')).room!.pairGame!.status, PairGameStatus.myTurn);
+    });
+
+    group('상대가 마지막으로 끝낸 뒤 하트 칩 잔액', () {
+      final waiting = PairGameState(
+        status: PairGameStatus.waitingPartner,
+        startedByMe: true,
+        expiresAt: DateTime.utc(2126, 12, 15),
+      );
+      PairGameState finished({required int myHearts, bool startedByMe = true}) => PairGameState(
+            status: PairGameStatus.finished,
+            startedByMe: startedByMe,
+            expiresAt: DateTime.utc(2126, 12, 15),
+            result: PairGameResult(sameCount: 3, same: const [], myHearts: myHearts),
+          );
+      late FakeMeRepository me;
+
+      /// 홈 하트 칩이 잔액을 이미 한 번 읽은 상태에서 방을 연다.
+      Future<ProviderContainer> openWithProfile() async {
+        me = FakeMeRepository(const Success(savedOnboardingProfile));
+        final container = ProviderContainer(
+          overrides: [
+            chatRepositoryProvider.overrideWithValue(repository),
+            messageStreamProvider.overrideWithValue(stream),
+            meRepositoryProvider.overrideWithValue(me),
+          ],
+        );
+        addTearDown(container.dispose);
+        await container.read(myProfileProvider.future);
+        await opened(container);
+        return container;
+      }
+
+      Future<int> resultLineThenProfileCalls(ProviderContainer container, PairGameState after) async {
+        repository.room = Success(roomFixture(pairGame: after));
+        stream.push(messageFixture(id: 'pg-2', kind: MessageKind.pairGameResult, body: '우리 통할까? 결과가 나왔어요'));
+        await Future<void>.delayed(Duration.zero);
+        await container.read(myProfileProvider.future);
+        return me.calls;
+      }
+
+      test('방을 보는 중에 상대가 끝내 하트를 받았으면 내 프로필을 다시 읽는다', () async {
+        repository.room = Success(roomFixture(pairGame: waiting));
+        final container = await openWithProfile();
+
+        expect(await resultLineThenProfileCalls(container, finished(myHearts: 5)), 2);
+      });
+
+      test('같은 결과를 다시 읽어도 한 번만 다시 읽는다', () async {
+        repository.room = Success(roomFixture(pairGame: waiting));
+        final container = await openWithProfile();
+        await resultLineThenProfileCalls(container, finished(myHearts: 5));
+
+        await container.read(chatRoomViewModelProvider('m1').notifier).refreshRoom();
+        await container.read(myProfileProvider.future);
+
+        expect(me.calls, 2);
+      });
+
+      test('받은 하트가 0 개(주간 한도)면 다시 읽지 않는다', () async {
+        repository.room = Success(roomFixture(pairGame: waiting));
+        final container = await openWithProfile();
+
+        expect(await resultLineThenProfileCalls(container, finished(myHearts: 0)), 1);
+      });
+
+      test('내가 마지막으로 끝낸 판은 문제 화면이 이미 다시 읽었다 — 방은 또 읽지 않는다', () async {
+        repository.room = Success(roomFixture(pairGame: myTurn));
+        final container = await openWithProfile();
+
+        expect(await resultLineThenProfileCalls(container, finished(myHearts: 5, startedByMe: false)), 1);
+      });
+
+      test('이미 끝난 판의 방을 다시 열면 다시 읽지 않는다', () async {
+        repository.room = Success(roomFixture(pairGame: finished(myHearts: 5)));
+        final container = await openWithProfile();
+        await Future<void>.delayed(Duration.zero);
+        await container.read(myProfileProvider.future);
+
+        expect(me.calls, 1);
+      });
+
+      test('게임이 아직 안 끝났으면(상대가 시작) 다시 읽지 않는다', () async {
+        final container = await openWithProfile();
+
+        repository.room = Success(roomFixture(pairGame: myTurn));
+        stream.push(messageFixture(id: 'pg-1', kind: MessageKind.pairGame, body: '우리 통할까? 게임을 시작했어요'));
+        await Future<void>.delayed(Duration.zero);
+        await container.read(myProfileProvider.future);
+
+        expect(me.calls, 1);
+      });
+    });
+
+    test('머리말 다시 읽기에 실패해도 보던 방과 오류 칸은 그대로다', () async {
+      final container = containerFor();
+      await opened(container);
+      final before = container.read(chatRoomViewModelProvider('m1'));
+      repository.room = const FailureResult(NetworkFailure());
+
+      await container.read(chatRoomViewModelProvider('m1').notifier).refreshRoom();
+
+      expect(container.read(chatRoomViewModelProvider('m1')).room, same(before.room));
+      expect(container.read(chatRoomViewModelProvider('m1')).error, isNull);
+    });
   });
 
   test('머리말을 읽은 뒤 구독 전에 상대가 나갔으면 첫 페이지의 나감 줄을 보고 머리말을 다시 읽는다', () async {

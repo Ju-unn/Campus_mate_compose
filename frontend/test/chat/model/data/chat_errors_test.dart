@@ -33,4 +33,26 @@ void main() {
     expect(isTrustAlreadyAnswered(const ServerRejectedFailure('응답 기한이 지났어요')), isFalse);
     expect(isTrustAlreadyAnswered(const UnknownFailure()), isFalse);
   });
+
+  test('우리 통할까? 「상대가 먼저 시작했어요」 409 를 알아본다 — 방을 다시 읽어 「나도 하기」로 간다', () {
+    expect(isPairGameStarted(const ServerRejectedFailure('상대가 먼저 시작했어요')), isTrue);
+    expect(isPairGameStarted(const ServerRejectedFailure('이미 답을 골랐어요')), isFalse);
+    expect(isPairGameStarted(const NetworkFailure()), isFalse);
+  });
+
+  test('우리 통할까? 답을 보냈더니 만료(PAIR_GAME_CLOSED) · 이미 보냄(PAIR_GAME_ALREADY_ANSWERED) 409 를 알아본다 — 방을 다시 읽는다', () {
+    expect(isPairGameClosed(const ServerRejectedFailure('시간이 지나 사라진 게임이에요')), isTrue);
+    expect(isPairGameClosed(const ServerRejectedFailure('이미 답을 골랐어요')), isFalse);
+    expect(isPairGameClosed(const NetworkFailure()), isFalse);
+    expect(isPairGameAlreadyAnswered(const ServerRejectedFailure('이미 답을 골랐어요')), isTrue);
+    expect(isPairGameAlreadyAnswered(const ServerRejectedFailure('시간이 지나 사라진 게임이에요')), isFalse);
+    expect(isPairGameAlreadyAnswered(const NetworkFailure()), isFalse);
+  });
+
+  test('우리 통할까? 한 주 시작 3번을 다 쓴 409 를 알아본다 — 시트에 알림만 띄운다', () {
+    expect(isPairGameWeeklyLimit(const ServerRejectedFailure('이번 주에는 3번 모두 시작했어요. 상대가 시작한 게임은 함께할 수 있어요')),
+        isTrue);
+    expect(isPairGameWeeklyLimit(const ServerRejectedFailure('상대가 먼저 시작했어요')), isFalse);
+    expect(isPairGameWeeklyLimit(const NetworkFailure()), isFalse);
+  });
 }

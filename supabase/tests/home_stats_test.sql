@@ -5,7 +5,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(12);
+select plan(13);
 
 -- 준비 --------------------------------------------------------------------
 -- 시험 학교(region_group = 'e2e', 심사 · 시험 계정 소속)는 네 값 어디에도 세지 않는다(사용자 결정 2026-11-12).
@@ -129,6 +129,11 @@ select is((select campuses from public.home_stats()), array['가나테스트대�
 
 select ok(not ((select campuses from public.home_stats()) @> array['가가시험대학교']),
   '시험 학교(region_group e2e)는 active 가입자가 있어도 캠퍼스에 나오지 않는다');
+
+-- A↔B · A↔C · B↔C = 3. A↔C 는 시스템 줄만 있어 대화 시작 수(2)에서는 빠지지만 여기서는 센다 — 말풍선 조건이 들어가면 2 가 된다.
+-- E1↔E2(둘 다 e2e) · A↔E1(profile_b 가 e2e) · E3↔B(profile_a 가 e2e) 는 뺀다 — 한쪽 조건만 빠져도 4, 둘 다 빠지면 6 이 된다.
+select is((select matches from public.home_stats()), 3::bigint,
+  '매칭 수는 말풍선과 상관없이 이어진 매칭 수다(e2e 사람이 낀 매칭 제외)');
 
 select ok(has_function_privilege('service_role', 'public.home_stats()', 'execute'),
   'service_role 은 home_stats 를 부를 수 있다');

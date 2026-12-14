@@ -26,6 +26,7 @@ import 'package:campus_mate/core/offline/offline_screen.dart';
 import 'package:campus_mate/core/router/app_routes.dart';
 import 'package:campus_mate/core/router/auth_redirect.dart';
 import 'package:campus_mate/faq/view/faq_screen.dart';
+import 'package:campus_mate/fortune/view/fortune_screen.dart';
 import 'package:campus_mate/friend_review/view/friend_code_screen.dart';
 import 'package:campus_mate/friend_review/view/friend_review_compose_sheet.dart';
 import 'package:campus_mate/friend_review/view/received_reviews_screen.dart';
@@ -55,6 +56,7 @@ import 'package:campus_mate/me/view/my_profile_screen.dart';
 import 'package:campus_mate/me/view/profile_edit_screen.dart';
 import 'package:campus_mate/me/view/profile_manage_screen.dart';
 import 'package:campus_mate/notifications/view/notifications_screen.dart';
+import 'package:campus_mate/pair_game/view/pair_game_play_screen.dart';
 import 'package:campus_mate/profile/onboarding/model/data/onboarding_step.dart';
 import 'package:campus_mate/profile/basic/view/acquisition_screen.dart';
 import 'package:campus_mate/profile/appearance/view/appearance_type_screen.dart';
@@ -265,6 +267,7 @@ abstract final class AppRouter {
       ),
       _PlatformRoute(path: AppRoutes.notifications, builder: (context, state) => const NotificationsScreen()),
       _PlatformRoute(path: AppRoutes.events, builder: (context, state) => const EventComingScreen()),
+      _PlatformRoute(path: AppRoutes.fortune, builder: (context, state) => const FortuneScreen()),
       _TabRoute(path: AppRoutes.today, builder: (context, state) => const BackExitScope(child: TodayCardsScreen())),
       _PlatformRoute(
         path: '${AppRoutes.cardDetail}/:cardId',
@@ -323,6 +326,15 @@ abstract final class AppRouter {
         path: '${AppRoutes.chatRoom}/:matchId',
         redirect: _uuidOr('matchId', AppRoutes.conversations),
         builder: (context, state) => ChatRoomScreen(matchId: state.pathParameters['matchId']!),
+      ),
+      _PlatformRoute(
+        path: '${AppRoutes.chatRoom}/:matchId${AppRoutes.pairGame}',
+        redirect: _uuidOr('matchId', AppRoutes.conversations),
+        // shortcut: 닉네임은 채팅방이 extra 로 넘긴다 — 앱을 다시 그려 extra 가 사라지면 힌트의 닉네임만 비고, 깊은 링크가 생기면 방 머리말에서 읽기.
+        builder: (context, state) => PairGamePlayScreen(
+          matchId: state.pathParameters['matchId']!,
+          partnerNickname: state.extra as String? ?? '',
+        ),
       ),
       _PlatformRoute(path: AppRoutes.settings, builder: (context, state) => const SettingsScreen()),
       _PlatformRoute(

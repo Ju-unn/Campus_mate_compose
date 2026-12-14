@@ -241,6 +241,10 @@ class FakeSupabase:
     def _push_tokens(self, method, params, body):
         return httpx.Response(200, json=[])
 
+    def _pair_games(self, method, params, body):
+        # 채팅방 GET 이 보는 둘이 게임 — 이 세상의 방에는 게임이 없다.
+        return httpx.Response(200, json=[])
+
     def _contact_blocks(self, method, params, body):
         """PostgREST upsert 흉내. 한 배치에 같은 키가 두 번 오면 진짜처럼 실패한다(21000)."""
         if method == "POST":

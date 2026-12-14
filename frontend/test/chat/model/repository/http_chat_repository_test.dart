@@ -8,6 +8,7 @@ import 'package:campus_mate/core/http/api_client.dart';
 import 'package:campus_mate/core/http/http_send.dart';
 import 'package:campus_mate/core/l10n/error_text.dart';
 import 'package:campus_mate/l10n/app_localizations_ko.dart';
+import 'package:campus_mate/pair_game/model/data/pair_game_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -221,6 +222,47 @@ void main() {
     // 결정 11 로 고를 것이 없어졌다 — 바디가 붙으면 그 자체가 설계 착오다.
     expect(seen.body, isEmpty);
     expect(result.when(onSuccess: (o) => o.kakaoId, onFailure: (_) => null), 'fox_rain');
+  });
+
+  test('우리 통할까? 질문 5개를 읽는다', () async {
+    final client = MockClient((request) async {
+      expect((request.method, request.url.toString()), ('GET', 'https://api.test/chat/matches/m1/pair-game/questions'));
+      return jsonResponse({
+        'questions': [
+          {'id': 301, 'topic': 'rest', 'option_a': '바다', 'option_b': '산'},
+        ],
+      });
+    });
+
+    final result = await buildRepository(client).fetchPairGameQuestions('m1');
+
+    final questions = result.when(onSuccess: (value) => value, onFailure: (_) => null)!;
+    expect(questions.map((q) => (q.id, q.optionA, q.optionB)), [(301, '바다', '산')]);
+  });
+
+  test('우리 통할까? 답은 질문 id · 고른 답을 같은 순서로 보내고 게임 상태를 돌려받는다', () async {
+    late http.Request seen;
+    final client = MockClient((request) async {
+      seen = request;
+      return jsonResponse({
+        'pair_game': {
+          'status': 'waiting_partner',
+          'started_by_me': true,
+          'expires_at': '2026-12-15T05:00:00Z',
+          'result': null,
+        },
+      });
+    });
+
+    final result = await buildRepository(client)
+        .submitPairGameAnswers('m1', [101, 201, 301, 401, 501], ['a', 'b', 'a', 'b', 'a']);
+
+    expect((seen.method, seen.url.toString()), ('POST', 'https://api.test/chat/matches/m1/pair-game/answers'));
+    expect(jsonDecode(seen.body), {
+      'question_ids': [101, 201, 301, 401, 501],
+      'choices': ['a', 'b', 'a', 'b', 'a'],
+    });
+    expect(result.when(onSuccess: (s) => s.status, onFailure: (_) => null), PairGameStatus.waitingPartner);
   });
 
   test('409 는 서버가 준 문구를 그대로 실어 온다', () async {

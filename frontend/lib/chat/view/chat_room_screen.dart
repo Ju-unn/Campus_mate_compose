@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:campus_mate/chat/model/data/chat_room.dart';
 import 'package:campus_mate/chat/model/data/conversation.dart';
@@ -33,6 +34,11 @@ import 'package:campus_mate/core/theme/app_motion.dart';
 import 'package:campus_mate/core/theme/app_spacing.dart';
 import 'package:campus_mate/core/theme/app_typography.dart';
 import 'package:campus_mate/l10n/app_localizations.dart';
+import 'package:campus_mate/pair_game/model/data/pair_game_state.dart';
+import 'package:campus_mate/pair_game/view/pair_game_nudge.dart';
+import 'package:campus_mate/pair_game/view/pair_game_result_card.dart';
+import 'package:campus_mate/pair_game/view/pair_game_room_card.dart';
+import 'package:campus_mate/pair_game/view/pair_game_sheet.dart';
 import 'package:campus_mate/safety/model/data/report_target.dart';
 import 'package:campus_mate/safety/view/safety_actions.dart';
 import 'package:flutter/material.dart';
@@ -51,6 +57,12 @@ class ChatRoomScreen extends ConsumerStatefulWidget {
 
 class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
   final ScrollController _scroll = ScrollController();
+
+  /// 지금 보이는 우리 통할까? 카드(시작 줄 자리 또는 결과 줄 자리 — 한 방 한 판이라 늘 하나). 게임 버튼이 이리로 스크롤한다.
+  final GlobalKey _gameCardKey = GlobalKey();
+
+  /// 게임 안내 토스트를 입력줄 위로 올릴 때 입력줄 높이를 잰다(여러 줄을 쓰면 커진다).
+  final GlobalKey _inputKey = GlobalKey();
   late final ChatRepository _repository;
   late final ConversationsViewModel _conversations;
 
@@ -220,13 +232,24 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                     : null,
                 onBubbleLongPress: _openBubbleMenu,
                 onViewProfile: openPartner,
+                gameCardKey: _gameCardKey,
+                onJoinGame: room == null ? null : () => unawaited(_playGame(room)),
               ),
             ),
             if ((_safetyError ?? state.error) != null) _ErrorLine(failure: (_safetyError ?? state.error)!),
             if (state.isPartnerGone)
               _PartnerGoneNotice(onLeave: _leave)
-            else
-              ChatInputBar(isSending: state.isSending, onSend: _viewModel.send),
+            else ...[
+              // 새 방 안내 줄(pen `Pa9KQ`): 메시지가 3개 쌓이기 전 · 게임이 없을 때만. 누르면 게임 버튼과 같다.
+              if (room != null && room.pairGame == null && !state.isLoading && state.messages.length < 3)
+                PairGameNudge(onTap: () => unawaited(_openGame(room))),
+              ChatInputBar(
+                key: _inputKey,
+                isSending: state.isSending,
+                onSend: _viewModel.send,
+                onGame: room == null ? null : () => unawaited(_openGame(room)),
+              ),
+            ],
           ],
         ),
       ),
@@ -288,6 +311,77 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
       // 스와이프로 닫든 버튼으로 닫든 14h 배너로 바뀐다.
       _viewModel.dismissSheet();
     });
+  }
+
+  /// 우리 통할까? 게임 버튼 · 안내 줄(설계 §6): 게임이 없으면 시트, 내 차례면 바로 문제 화면,
+  /// 그 밖(기다리는 중 · 끝남 · 닫힘)은 그 카드로 스크롤한다(31-④ 모양은 pen 에 없어 마스터 그대로, 대장 결정 5).
+  /// 이 세 상태는 왜 열리지 않는지 안내 토스트도 띄운다(info 아이콘 = pen Toast `I8UOWm`, 두 줄 가운데 · 입력줄 위, 대장 결정 12-13).
+  Future<void> _openGame(ChatRoom room) async {
+    switch (room.pairGame?.status) {
+      case null:
+        final start = await showAppBottomSheet<bool>(
+          context: context,
+          isScrollControlled: true,
+          builder: (_) => PairGameSheet(matchId: widget.matchId),
+        );
+        if (start == true && mounted) {
+          await _playGame(room);
+        }
+      case PairGameStatus.myTurn:
+        await _playGame(room);
+      case final PairGameStatus status:
+        final l10n = context.l10n;
+        showSafetyToast(
+          ScaffoldMessenger.of(context),
+          switch (status) {
+            PairGameStatus.finished => l10n.pairGameToastFinished,
+            PairGameStatus.closed => l10n.pairGameToastClosed,
+            _ => l10n.pairGameToastWaiting(nickname: room.partner.nickname),
+          },
+          icon: AppIcons.info,
+          textAlign: TextAlign.center,
+          // 입력줄은 방 SafeArea 안이라 잰 높이에 아래 안전 영역이 없다 — 그대로 올린다.
+          bottomInset: _inputKey.currentContext?.size?.height ?? 0,
+        );
+        await _scrollToGameCard();
+    }
+  }
+
+  /// 문제 화면. 답을 다 보냈거나 보낸 답이 409(상대가 먼저 시작 · 그새 만료 · 이미 보냄)로 버려졌으면(true) 머리말을 다시 읽어 카드를 바꾼다.
+  /// 중간에 뒤로 오면(null) 아무것도 저장되지 않았으니 다시 읽지 않는다.
+  Future<void> _playGame(ChatRoom room) async {
+    final played = await context.push<bool>(
+      '${AppRoutes.chatRoom}/${widget.matchId}${AppRoutes.pairGame}',
+      extra: room.partner.nickname,
+    );
+    if (played == true && mounted) {
+      await _viewModel.refreshRoom();
+    }
+  }
+
+  /// 카드가 화면에서 멀면 목록이 아직 만들지 않았다 — 한 화면씩 위(옛 줄)로 밀며 찾고(최대 20번), 찾으면 가운데로 옮긴다.
+  Future<void> _scrollToGameCard() async {
+    for (var step = 0; step < 20 && _gameCardKey.currentContext == null && _scroll.hasClients; step++) {
+      final position = _scroll.position;
+      if (position.pixels >= position.maxScrollExtent) {
+        break;
+      }
+      _scroll.jumpTo(min(position.pixels + position.viewportDimension, position.maxScrollExtent));
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) {
+        return;
+      }
+    }
+    final card = _gameCardKey.currentContext;
+    if (card == null || !card.mounted) {
+      return;
+    }
+    await Scrollable.ensureVisible(
+      card,
+      alignment: 0.5,
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : AppMotion.standard,
+      curve: AppMotion.standardCurve,
+    );
   }
 
   /// 14f "변경" → 16e-1. 시트 위에 올리고, 저장하고 돌아왔을 때만(true) 방을 다시 읽는다.
@@ -459,6 +553,8 @@ class _MessageList extends StatelessWidget {
     required this.intro,
     required this.onBubbleLongPress,
     required this.onViewProfile,
+    required this.gameCardKey,
+    required this.onJoinGame,
   });
 
   final ChatRoomUiState state;
@@ -472,6 +568,12 @@ class _MessageList extends StatelessWidget {
 
   /// 14b 카드의 "상대 프로필 보기" · 말풍선 옆 사진. 상대가 나간 방이면 null(14c 가 404).
   final VoidCallback? onViewProfile;
+
+  /// 우리 통할까? 카드에 붙이는 키(게임 버튼이 스크롤할 곳).
+  final GlobalKey gameCardKey;
+
+  /// 「나도 하기」 카드 버튼. 방을 못 읽었으면 null.
+  final VoidCallback? onJoinGame;
 
   @override
   Widget build(BuildContext context) {
@@ -556,7 +658,7 @@ class _MessageList extends StatelessWidget {
         lastDay = day;
       }
       items.add((
-        child: _bubble(room, message, showTime: !joinsAbove(index + 1), startsRun: !joinsAbove(index)),
+        child: _bubble(l10n, room, message, showTime: !joinsAbove(index + 1), startsRun: !joinsAbove(index)),
         joinsAbove: joinsAbove(index),
       ));
     }
@@ -588,8 +690,52 @@ class _MessageList extends StatelessWidget {
       DateUtils.isSameDay(above.createdAt, below.createdAt) &&
       timeLabel(l10n, above.createdAt) == timeLabel(l10n, below.createdAt);
 
+  /// 우리 통할까? 시작 줄 · 결과 줄 자리(값표 6). 카드는 방 머리말 `pair_game` 상태로 그린다 — 한 방 한 판(DB unique)이라
+  /// 두 줄 모두 방에 하나뿐이고, 카드도 둘 중 한 자리에만 선다. 머리말이 아직 모르면 서버 글자 줄만 둔다.
+  Widget _gameSlot(AppLocalizations l10n, ChatRoom room, Message message) {
+    final game = room.pairGame;
+    final result = game?.result;
+    if (message.kind == MessageKind.pairGameResult) {
+      // 29-C ⑥ `KuSg7` 결과 카드
+      return game?.status == PairGameStatus.finished && result != null
+          ? _cardSlot(PairGameResultCard(result: result))
+          : SystemMessage(body: message.body);
+    }
+    final join = onJoinGame;
+    final card = switch (game?.status) {
+      // 31-⑦ `claxu`: 끝난 판의 시작 줄 자리는 「결과는 아래에 있어요」 만.
+      PairGameStatus.finished => SystemMessage(body: l10n.pairGameResultBelow),
+      // 29-C ④ · ⑤: 시작 줄 → 12 → 카드(가운데).
+      PairGameStatus.waitingPartner => _cardSlot(
+          PairGameWaitingCard(partnerNickname: room.partner.nickname),
+          above: SystemMessage(body: message.body),
+        ),
+      PairGameStatus.myTurn when join != null => _cardSlot(
+          PairGameJoinCard(partnerNickname: room.partner.nickname, onJoin: join),
+          above: SystemMessage(body: message.body),
+        ),
+      PairGameStatus.closed => _cardSlot(const PairGameClosedCard(), above: SystemMessage(body: message.body)),
+      _ => null,
+    };
+    return card ?? SystemMessage(body: message.body);
+  }
+
+  /// 카드 칸 위아래 4 = 목록 간격 8 과 더해 pen Messages 간격 12.
+  Widget _cardSlot(Widget card, {Widget? above}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
+      child: Column(
+        spacing: AppSpacing.sm,
+        children: [?above, Center(child: KeyedSubtree(key: gameCardKey, child: card))],
+      ),
+    );
+  }
+
   /// [startsRun] = 위 줄과 같은 분 묶음이 아니다 → 상대 줄이면 사진 · 닉네임을 붙인다(카카오톡처럼, pen `H9vQHd`).
-  Widget _bubble(ChatRoom room, Message message, {required bool showTime, required bool startsRun}) {
+  Widget _bubble(AppLocalizations l10n, ChatRoom room, Message message, {required bool showTime, required bool startsRun}) {
+    if (message.kind == MessageKind.pairGame || message.kind == MessageKind.pairGameResult) {
+      return _gameSlot(l10n, room, message);
+    }
     if (message.isSystem) {
       return SystemMessage(body: message.body);
     }

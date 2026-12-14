@@ -9,11 +9,14 @@ import 'package:flutter/material.dart';
 ///
 /// 앞에 오는 16 짜리 그림만 화면마다 다르다(04-3 은 도는 표시, 04-2 는 경고 아이콘).
 class AppToast extends StatelessWidget {
-  const AppToast({required this.label, this.leading, super.key});
+  const AppToast({required this.label, this.leading, this.textAlign, super.key});
 
   /// 16×16 자리에 들어가는 그림. 없으면 글자만 — 15d-3 투표 보상(재화 하트는 Lucide 로 그리지 않는다).
   final Widget? leading;
   final String label;
+
+  /// 두 줄 안내를 가운데 맞출 때만 준다(우리 통할까? 안내 토스트). null 이면 Text 기본 그대로다.
+  final TextAlign? textAlign;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +38,7 @@ class AppToast extends StatelessWidget {
               const SizedBox(width: AppSpacing.xs),
             ],
             // 줄높이 20/14 는 pen 렌더 기준(마스터 `I8UOWm` 글자 20, 두 줄 `yEDB9` 40).
-            Flexible(child: Text(label, style: AppTypography.labelSmall.copyWith(color: AppColors.onInk, height: 20 / 14))),
+            Flexible(child: Text(label, textAlign: textAlign, style: AppTypography.labelSmall.copyWith(color: AppColors.onInk, height: 20 / 14))),
           ],
         ),
       ),

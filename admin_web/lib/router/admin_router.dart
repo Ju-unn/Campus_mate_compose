@@ -1,5 +1,6 @@
 import 'package:campus_mate_admin/actions/action_log_screen.dart';
 import 'package:campus_mate_admin/billing/billing_screen.dart';
+import 'package:campus_mate_admin/fortune_messages/fortune_message_screen.dart';
 import 'package:campus_mate_admin/gate/gate_controller.dart';
 import 'package:campus_mate_admin/gate/gate_stage.dart';
 import 'package:campus_mate_admin/graduate/graduate_review_screen.dart';
@@ -198,6 +199,7 @@ Widget _sectionScreen(AdminSection section, String? id, Object? extra) {
     // 서버 상태도 아래 주소가 따로 없다 — 어떤 주소로 와도 이 한 화면
     AdminSection.serverStatus => const ServerStatusScreen(),
     AdminSection.actions => const ActionLogScreen(),
+    AdminSection.fortuneMessages => const FortuneMessageScreen(),
   };
 }
 

@@ -35,6 +35,8 @@ void refreshForPush(
     // 방을 열어 두고 있으면 Realtime 이 이미 줄을 붙였다 — 여기서는 목록만 맞춘다.
     case 'chat':
       unawaited(read(conversationsViewModelProvider.notifier).refresh());
+      // 우리 통할까 결과 하트가 채팅 푸시로 온다 — 홈 칩이 옛 값으로 남지 않게.
+      invalidate(myProfileProvider);
     // 인증샷 결과(2026-10-18) — 18a 를 이미 보고 있으면 줄 상태(반려 사유 · 완료)와 하트 잔액이 바로 바뀐다.
     // 18a 는 autoDispose 라 안 열려 있으면 이 한 줄은 아무 일도 하지 않고, 들어올 때 새로 읽는다.
     case 'heart_tasks' || 'heart_task_retry':

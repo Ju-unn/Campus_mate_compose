@@ -64,7 +64,6 @@ void main() {
     expect(AppColors.glassHighlight, const Color(0xE6FFFFFF));
     expect(AppColors.pollAgree, const Color(0xFF2D96DE));
     expect(AppColors.reportLabel, const Color(0xFF6E5861));
-    expect(AppColors.reviewStripSurface, const Color(0xFFFFF8EC));
     expect(AppColors.profileNudgeTrackEdge, const Color(0x40D8C8D9));
     expect(AppColors.profileEntryIconSurface, const Color(0xFFF7F3FF));
     expect(AppColors.lockOverlay, const Color(0x40000000));

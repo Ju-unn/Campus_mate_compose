@@ -137,11 +137,9 @@ void main() {
         openUrlProvider.overrideWithValue((uri) => openUrl(uri)),
         // "가이드 다시 보기" 가 우리 학교가 열렸는지 홈 요약으로 본다. 기본은 열린 학교.
         homeRepositoryProvider.overrideWithValue(FakeHomeRepository(Success(HomeSummary(
-          deliveredCards: 0,
           signups: 0,
-          conversationsStarted: 0,
+          matches: 0,
           reviewRating: 0,
-          reviewCount: 0,
           campuses: const [],
           profileCompletionPercent: 60,
           cohort: cohort,
