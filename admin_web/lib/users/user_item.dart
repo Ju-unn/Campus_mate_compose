@@ -65,6 +65,7 @@ String heartReasonLabel(String reason) {
     'admin_adjust' => '관리자 조정',
     'first_purchase_bonus' => '첫 구매 보너스',
     'fortune_cookie' => '포춘쿠키',
+    'pair_game' => '우리 통할까?',
     _ => reason,
   };
 }
