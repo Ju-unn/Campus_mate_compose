@@ -233,7 +233,8 @@ class GateTest(Base):
                 self.assertEqual([a['stage'] for a in written], ['consented'])
 
     def test_gate_52_tells_the_app_the_school_name(self):
-        self.serve({('GET', '/rest/v1/universities'): Reply(200, [{'name': '테스트대학교'}])})
+        school = Reply(200, [{'id': 'U'}])  # 시험 대학 찾기(region_group 'e2e') — 계정 공장 한 번 · 가설의 _test_university 한 번
+        self.serve({('GET', '/rest/v1/universities'): [school, school, Reply(200, [{'name': '테스트대학교'}])]})
         phone = FakePhone()
         area1.attempt_phone(self.run, 'E-GATE-52', phone)
         self.assertEqual(phone.jobs[0]['university'], '테스트대학교')

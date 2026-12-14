@@ -1027,7 +1027,7 @@ class OpensAtTest(DeviceBase):
         self.assertEqual([s['query']['id'] for s in self.world.by('PATCH', '/rest/v1/universities')], ['eq.U', 'eq.U'])
 
     def test_no_test_university_is_blocked_and_nothing_is_written(self):
-        self.world.routes[('GET', '/rest/v1/university_email_domains')] = Reply(200, [])
+        self.world.routes[('GET', '/rest/v1/universities')] = Reply(200, [])
         with self.assertRaises(Blocked):
             with td.opens_at_set(self.run, td.future_monday(self.clock.now)):
                 pass

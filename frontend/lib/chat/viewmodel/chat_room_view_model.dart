@@ -12,6 +12,7 @@ import 'package:campus_mate/chat/viewmodel/chat_room_ui_state.dart';
 import 'package:campus_mate/chat/viewmodel/conversations_view_model.dart';
 import 'package:campus_mate/chat/viewmodel/user_channel.dart';
 import 'package:campus_mate/common/failure.dart';
+import 'package:campus_mate/me/viewmodel/my_profile_provider.dart';
 import 'package:campus_mate/pair_game/model/data/pair_game_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -142,6 +143,10 @@ class ChatRoomViewModel extends Notifier<ChatRoomUiState> {
     if (!_alive) {
       return false;
     }
+    result.when<void>(
+      onSuccess: (room) => _partnerFinishedWithHearts(state.room, room) ? ref.invalidate(myProfileProvider) : null,
+      onFailure: (_) {},
+    );
     if (quiet) {
       result.when<void>(
         onSuccess: (room) => state = state.copyWith(
@@ -160,6 +165,17 @@ class ChatRoomViewModel extends Notifier<ChatRoomUiState> {
           state.copyWith(isLoading: false, error: chatFailure(failure)),
     );
     return state.room != null && state.error == null;
+  }
+
+  /// 방을 보던 중 상대가 마지막으로 끝내 하트가 들어왔다 — 홈 칩 · 하트 스토어 · 설정이 읽는 잔액(내 프로필)을 다시 읽어야 한다.
+  /// 처음 열 때(이미 끝난 판 다시 보기) · 하트 0개 · 내가 끝낸 판(문제 화면이 이미 다시 읽음)은 부르지 않는다.
+  static bool _partnerFinishedWithHearts(ChatRoom? before, ChatRoom after) {
+    final game = after.pairGame;
+    return before != null &&
+        before.pairGame?.status != PairGameStatus.finished &&
+        game?.status == PairGameStatus.finished &&
+        game!.startedByMe &&
+        (game.result?.myHearts ?? 0) > 0;
   }
 
   Future<void> _loadFirstPage() async {

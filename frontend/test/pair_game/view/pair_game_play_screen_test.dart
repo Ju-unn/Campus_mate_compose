@@ -141,7 +141,7 @@ void main() {
     expect((label.fontSize, label.fontWeight, label.color), (16, FontWeight.w700, AppColors.ink));
   });
 
-  testWidgets('선택지: 160×56 두 개 사이 8, 꺼짐 = 흰 바탕 hairline 1 · 16/600 ink, 켜짐 = primary-wash · primary 2 · 체크 16 · 16/700 primary-text', (tester) async {
+  testWidgets('선택지: 160×56 두 개 사이 8, 꺼짐 = 흰 바탕 hairline 1 · 16/600 ink, 켜짐 = primary-wash · primary 2 · 체크 없음 · 16/700 primary-text', (tester) async {
     await open(tester);
 
     Finder option(String label) => find.ancestor(of: find.text(label), matching: find.byType(Material)).first;
@@ -167,8 +167,8 @@ void main() {
         side: const BorderSide(color: AppColors.primary, width: 2),
       ),
     );
-    final check = tester.widget<Icon>(find.descendant(of: option('카페'), matching: find.byIcon(AppIcons.check)));
-    expect((check.size, check.color), (16, AppColors.primary));
+    // 사용자 결정(12-13): 켜져도 체크 아이콘은 없다.
+    expect(find.descendant(of: option('카페'), matching: find.byIcon(AppIcons.check)), findsNothing);
     expect(find.descendant(of: option('밥'), matching: find.byIcon(AppIcons.check)), findsNothing);
     final offStyle = tester.widget<Text>(find.text('밥')).style!;
     expect((offStyle.fontSize, offStyle.fontWeight, offStyle.color), (16, FontWeight.w600, AppColors.ink));
