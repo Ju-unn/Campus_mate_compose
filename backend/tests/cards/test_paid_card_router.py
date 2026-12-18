@@ -102,9 +102,11 @@ def _in(value: str) -> list[str]:
 class _World:
     def __init__(self, offers=(), candidates=(), cards=(), profiles=None,
                  purchase=None, purchase_status: int = 200, region_settings=None, avatars=None, vectors=False,
-                 matched=()):
+                 matched=(), referrals=()):
         # 이미 나와 매칭된 사람(matches 행의 상대 id).
         self.matched = list(matched)
+        # 추천 관계 (referee_id, referrer_id) 쌍.
+        self.referrals = [{"referee_id": a, "referrer_id": b} for a, b in referrals]
         self.region_settings = REGION_SETTINGS if region_settings is None else region_settings
         # 내 벡터 세 개가 다 있는가 — 첫 카드(issue_first_card)만 본다. 기본은 없음이라 옛 시험은 첫 카드를 타지 않는다.
         self.vectors = vectors
@@ -175,6 +177,11 @@ class _World:
                  "created_at": NOW.isoformat(), "match_participants": []} for other in self.matched])
         if table == "paid_card_offers":
             return self._offers(request, params)
+        if table == "referrals":
+            # 두 사람 쌍을 묻는 or 필터 — 두 id 가 다 들어 있는 행만 돌려준다.
+            pair = params.get("or", "")
+            return httpx.Response(200, json=[r for r in self.referrals
+                                             if r["referee_id"] in pair and r["referrer_id"] in pair])
         if table == "rpc/purchase_paid_card":
             self.rpc_bodies.append(json.loads(request.content))
             return httpx.Response(self.purchase_status, json=self.purchase)
@@ -532,6 +539,20 @@ def test_a_live_offer_of_someone_already_matched_is_replaced_when_opened(wire):
     assert [o["status"] for o in world.offers if o["id"] == "offer-1"] == ["replaced"]
     assert body["paid_card"]["state"] == "offered"
     assert body["paid_card"]["offer_id"] != "offer-1"
+    assert [o["target_id"] for o in world.offers if o["status"] == "offered"] != ["c03"]
+
+
+@pytest.mark.parametrize("pair", [("c03", ME), (ME, "c03")])
+def test_a_live_offer_of_a_referral_partner_is_replaced_when_opened(wire, pair):
+    """12-18 「양쪽 다」: 추천으로 이어진 사람(내 코드로 가입 · 내가 그 사람 코드로 가입)은 유료 제안에도 나오지 않는다.
+    후보 SQL 이 새 후보에서 빼지만, 그 전에 정해 둔 이번 주기 제안은 SQL 을 다시 거치지 않고 읽힌다 — 열 때 바꾼다."""
+    world = _World(offers=[_offer(target_id="c03")], candidates=[_candidate(i) for i in range(20)],
+                   referrals=[pair])
+
+    body = wire(world).get("/cards/today", headers=AUTH).json()
+
+    assert [o["status"] for o in world.offers if o["id"] == "offer-1"] == ["replaced"]
+    assert body["paid_card"]["state"] == "offered"
     assert [o["target_id"] for o in world.offers if o["status"] == "offered"] != ["c03"]
 
 

@@ -118,7 +118,10 @@ async def target_eligible(card_repo, owner_id: str, target_id: str,
     if blocked is None:
         blocked = await card_repo.fetch_block_partner_ids(owner_id) \
             | await card_repo.fetch_contact_block_partner_ids(owner_id, [target_id])
-    eligible = not hidden_from_cards(target_id, profile, blocked) and not profile.get("matching_paused")
+    # 추천 관계(12-18 「양쪽 다」)는 이미 나간 카드에는 걸지 않아 blocked 에 넣지 않고, 아직 사지 않은 제안에만 본다 —
+    # 후보 SQL 이 새 제안에서는 빼지만 그 전에 정해 둔 이번 주기 제안은 SQL 을 다시 거치지 않는다.
+    eligible = not hidden_from_cards(target_id, profile, blocked) and not profile.get("matching_paused") \
+        and not await card_repo.is_referral_pair(owner_id, target_id)
     return eligible, profile
 
 

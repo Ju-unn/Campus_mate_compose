@@ -412,6 +412,15 @@ class CardRepository(PostgrestRepository):
         me = str(profile_id)
         return {row["blocked_id"] if row["blocker_id"] == me else row["blocker_id"] for row in rows}
 
+    async def is_referral_pair(self, a: UUID | str, b: UUID | str) -> bool:
+        """추천으로 이어졌는가(어느 방향이든, 12-18 「양쪽 다」). 후보 SQL(match_candidates)과 같은 규칙 —
+        friend_reviews is_linked 와 같은 쿼리다."""
+        rows = await self._rows("referrals", {
+            "or": f"(and(referee_id.eq.{a},referrer_id.eq.{b}),and(referee_id.eq.{b},referrer_id.eq.{a}))",
+            "select": "referee_id", "limit": "1",
+        })
+        return bool(rows)
+
     async def fetch_match_partner_ids(self, profile_id: UUID | str) -> set[str]:
         """이미 나와 매칭된 사람(결정 11). 수락함에서 뺀다 — A→B, B→A 를 둘 다 수락하면 매칭이 먼저 생긴다."""
         return set(await self.fetch_matches_by_partner(profile_id))
