@@ -140,7 +140,7 @@ Future<Map<String, Object?>> _rejectAndLeave(WidgetTester tester, Map<String, dy
   return {'sheet': true, 'confirm': true, 'row_gone': gone};
 }
 
-/// E-CHAT-56 — 응답 기한(72시간)이 지난 방(배치는 아직)을 열어 시트의 "수락하고 공유하기"(시트는 확인 창이 없다)를 누르고, 방 뷰모델에 처음 뜬 오류 문구.
+/// E-CHAT-56 — 응답 기한(72시간)이 지난 방(배치는 아직)을 열어 시트의 "공유하고 더 알아보기"(시트는 확인 창이 없다)를 누르고, 방 뷰모델에 처음 뜬 오류 문구.
 /// 시트가 닫히며 dismissSheet 의 copyWith 가 오류 줄을 지울 수 있어 처음 값을 구독으로 잡고, 끝 값도 같이 말한다.
 Future<Map<String, Object?>> _acceptAfterDeadline(WidgetTester tester, Map<String, dynamic> job) async {
   await _openRoom(tester, job['nickname'] as String);
