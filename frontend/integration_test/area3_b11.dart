@@ -4,7 +4,7 @@ part of 'area3.dart';
 //  - 37: 폰 계정이 방을 열고 `step('ready')` 에서 멈춘 사이 PC 가 상대로 수락한다 — 방 뷰모델이 수락 줄을 처음 가진 앱 시계(UTC)와 그려진 줄 글자를 말한다(area3_b8.dart 의 E-CHAT-10 과 같은 모양).
 //  - 38 · 40 · 41: 앱은 홈에서 3초만 머문다(알림은 PC 가 알림창에서 읽는다) — E-ONB-61 과 같은 가설을 그대로 쓴다.
 //  - 39 · 44: 두 기기(`번호/A` = 폰 · `번호/B` = 에뮬). support.step 은 이름만 말해 값을 못 싣고 두 기기 가설의 결과(pass)는 PC 가 못 읽으므로, 본 것은 `_trStep` 으로 실어 말한다
-//    (`ready`/`armed` 는 PC 가 서로 맞추는 자리, `report` 가 끝에서 한 번). 수락을 누르는 길은 E-CHAT-43(_acceptTwice)과 같다 — 방금 만든 방의 배너 "수락하기" → 확인 창 "수락".
+//    (`ready`/`armed` 는 PC 가 서로 맞추는 자리, `report` 가 끝에서 한 번). 수락을 누르는 길은 E-CHAT-43(_acceptTwice)과 같다 — 방금 만든 방의 배너 "공유하고 더 알아보기" → 확인 창 "공유하고 더 알아보기".
 // 이 파일의 최상위 이름은 모두 `_tr` 로 시작한다(다른 묶음의 이름과 안 겹치게). 이 파일은 기기에서는 아직 안 돌려 봤다.
 
 const _trAcceptKind = 'trust_accept'; // message.dart MessageKind.trustAccept.wire — 서버가 수락 줄에 붙이는 kind(chat/router.py:323)
@@ -88,7 +88,7 @@ Future<Map<String, Object?>> _trCardFacts(WidgetTester tester) async {
   };
 }
 
-/// 방금 만든 방의 배너 "수락하기" → 확인 창 "수락" 이 떠서 자리를 잡은 뒤의 "수락" 버튼 — 누르지는 않는다(E-CHAT-43 과 같은 순서 · 기다림).
+/// 방금 만든 방의 배너 "공유하고 더 알아보기" → 확인 창이 떠서 자리를 잡은 뒤의 "공유하고 더 알아보기" 버튼 — 누르지는 않는다(E-CHAT-43 과 같은 순서 · 기다림).
 Future<Finder> _trOpenConfirm(WidgetTester tester) async {
   await pumpUntil(tester, button(_acceptBanner));
   await tap(tester, button(_acceptBanner));
@@ -134,7 +134,7 @@ Future<Map<String, Object?>> _trWatchPartner(WidgetTester tester, Map<String, dy
   }
 }
 
-/// E-CHAT-39 의 B · E-CHAT-44 의 A · B — 방을 열고 확인 창을 연 채 `armed` 에서 선다. PC 가 두 기기가 다 선 것을 보고 go 를 보내면 그때 "수락" 을 누르고,
+/// E-CHAT-39 의 B · E-CHAT-44 의 A · B — 방을 열고 확인 창을 연 채 `armed` 에서 선다. PC 가 두 기기가 다 선 것을 보고 go 를 보내면 그때 "공유하고 더 알아보기" 를 누르고,
 /// 카드가 뜰 때까지 걸린 시간(`card_ms`, 누른 뒤)과 카드에서 읽은 것을 말한다. 방을 못 읽었으면 확인 창을 열지 않고 그것을 말한다(PC 가 blocked 로 끝낸다).
 Future<Map<String, Object?>> _trPress(WidgetTester tester, Map<String, dynamic> job) async {
   await _openRoom(tester, job['nickname'] as String);

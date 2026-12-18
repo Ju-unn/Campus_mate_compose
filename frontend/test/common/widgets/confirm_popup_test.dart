@@ -31,6 +31,7 @@ void main() {
     Future<void> Function()? onConfirm,
     Size screen = const Size(360, 780),
     String confirmLabel = confirm,
+    bool stackButtons = false,
   }) async {
     result = null;
     tester.view.physicalSize = screen;
@@ -51,6 +52,7 @@ void main() {
                 danger: danger,
                 confirmLeading: confirmLeading,
                 onConfirm: onConfirm,
+                stackButtons: stackButtons,
               ),
               child: const Text('열기'),
             ),
@@ -181,6 +183,27 @@ void main() {
     await open(tester);
 
     expect(tester.getRect(button(confirm)).left - tester.getRect(button('취소')).right, 8);
+  });
+
+  // 신뢰 수락 확인만 늘 쌓는다(사용자 결정 12-18 「추천대로」) — 다른 팝업은 폭이 될 때 나란히 그대로.
+  group('stackButtons', () {
+    testWidgets('true 면 짧은 라벨도 확인 위 · 취소 아래로 쌓는다(사이 8 · 폭 280)', (tester) async {
+      await open(tester, stackButtons: true);
+
+      final cancel = tester.getRect(button('취소'));
+      final ok = tester.getRect(button(confirm));
+      expect(cancel.top - ok.bottom, 8);
+      expect((ok.width, cancel.width), (280, 280));
+    });
+
+    testWidgets('기본값이면 짧은 라벨은 나란히(왼쪽 취소 · 오른쪽 확인)', (tester) async {
+      await open(tester);
+
+      final cancel = tester.getRect(button('취소'));
+      final ok = tester.getRect(button(confirm));
+      expect(ok.left - cancel.right, 8);
+      expect(ok.top, cancel.top);
+    });
   });
 
   testWidgets('좁은 화면에서는 좌우 20 을 두고 줄어든다', (tester) async {

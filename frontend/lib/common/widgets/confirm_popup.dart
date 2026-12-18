@@ -17,6 +17,7 @@ const Key confirmPopupCardKey = ValueKey('confirm-popup-card');
 ///
 /// [danger] 면 확인이 빨강 채움(되돌릴 수 없는 일). [body] 가 없으면 제목만 그린다(로그아웃).
 /// [confirmLeading] 은 확인 라벨 앞 그림(유료 카드 하트 22).
+/// [stackButtons] 면 라벨 폭과 상관없이 확인 위 · 취소 아래로 쌓는다(신뢰 수락 확인, 사용자 결정 12-18).
 /// [onConfirm] 을 주면 확인을 누른 뒤 그 일이 끝날 때까지 팝업 안에서 기다린다 — 확인은 색 그대로 흰 도는 표시로 바뀌어
 /// 다시 눌리지 않고(사용자 「빨간 버튼 + 돌아가는 표시」), 취소 · 바깥 탭은 그대로 닫는다(일은 계속 끝난다). 끝나면 닫고 true.
 /// 실패 알림은 부른 쪽이 [onConfirm] 안에서 정한다.
@@ -28,6 +29,7 @@ Future<bool> showConfirmPopup(
   bool danger = false,
   Widget? confirmLeading,
   Future<void> Function()? onConfirm,
+  bool stackButtons = false,
 }) async {
   final confirmed = await showAppDialog<bool>(
     context: context,
@@ -38,6 +40,7 @@ Future<bool> showConfirmPopup(
       danger: danger,
       confirmLeading: confirmLeading,
       onConfirm: onConfirm,
+      stackButtons: stackButtons,
     ),
   );
   return confirmed ?? false;
@@ -51,6 +54,7 @@ class _ConfirmPopup extends StatefulWidget {
     required this.danger,
     required this.confirmLeading,
     required this.onConfirm,
+    required this.stackButtons,
   });
 
   final String title;
@@ -59,6 +63,7 @@ class _ConfirmPopup extends StatefulWidget {
   final bool danger;
   final Widget? confirmLeading;
   final Future<void> Function()? onConfirm;
+  final bool stackButtons;
 
   @override
   State<_ConfirmPopup> createState() => _ConfirmPopupState();
@@ -92,6 +97,7 @@ class _ConfirmPopupState extends State<_ConfirmPopup> {
       isLoading: _busy,
       onConfirm: _confirm,
       onCancel: () => Navigator.of(context).pop(false),
+      stackButtons: widget.stackButtons,
     );
   }
 }
@@ -111,6 +117,7 @@ class ConfirmPopupCard extends StatelessWidget {
     this.confirmLeading,
     this.isLoading = false,
     this.error,
+    this.stackButtons = false,
     super.key,
   });
 
@@ -123,6 +130,9 @@ class ConfirmPopupCard extends StatelessWidget {
   /// 처리 중 — 확인은 색 그대로 흰 도는 표시, 다시 눌리지 않는다.
   final bool isLoading;
   final String? error;
+
+  /// 라벨 폭과 상관없이 확인 위 · 취소 아래로 쌓는다.
+  final bool stackButtons;
   final VoidCallback? onConfirm;
   final VoidCallback onCancel;
 
@@ -150,7 +160,7 @@ class ConfirmPopupCard extends StatelessWidget {
     final half = (width - AppSpacing.xs) / 2;
     final fits = _oneLineWidth(context, cancelLabel) <= half &&
         _oneLineWidth(context, confirmLabel) + (confirmLeading == null ? 0 : _leadingRoom) <= half;
-    if (fits) {
+    if (fits && !stackButtons) {
       return Row(
         children: [Expanded(child: cancel), const SizedBox(width: AppSpacing.xs), Expanded(child: confirm)],
       );
