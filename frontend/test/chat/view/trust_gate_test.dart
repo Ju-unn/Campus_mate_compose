@@ -17,6 +17,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../billing/store/view/pretendard.dart';
 import '../model/repository/fake_chat_repository.dart';
 
 void main() {
@@ -55,7 +56,7 @@ void main() {
 
     expect(find.byType(TrustGateSheet), findsNothing);
     expect(find.text('카카오톡 아이디를 먼저 공유해도 돼요'), findsOneWidget);
-    expect(find.text('수락하기'), findsOneWidget);
+    expect(find.text('공유하고 더 알아보기'), findsOneWidget);
   });
 
   // 기한 길이는 서버 값(deadline_at − created_at)에서 만든다(대장 판단 11-24) — 서버가 48 이든 72 든 글자가 맞다.
@@ -129,15 +130,15 @@ void main() {
     repository.room = Success(roomFixture(createdAt: hoursAgo(1)));
     await pump(tester);
 
-    await tester.tap(find.text('수락하기'));
+    await tester.tap(find.text('공유하고 더 알아보기'));
     await tester.pumpAndSettle();
 
-    expect(find.text('카카오톡 아이디·실사진\n공개를 수락할까요?'), findsOneWidget);
-    expect(find.text('수락하면 채팅창에 수락했다는 문구가 상대에게 전송됩니다.'), findsOneWidget);
+    expect(find.text('카카오톡 아이디·실사진을\n더 알아볼까요?'), findsOneWidget);
+    expect(find.text('누르면 채팅창에 공유했다는 문구가 상대에게 전송됩니다.'), findsOneWidget);
     expect(repository.trustCount, 0);
 
     repository.room = Success(roomFixture(createdAt: hoursAgo(1), myResponse: 'accept'));
-    await tester.tap(find.text('수락').last);
+    await tester.tap(find.descendant(of: find.byKey(confirmPopupCardKey), matching: find.text('공유하고 더 알아보기')));
     await tester.pumpAndSettle();
 
     expect(repository.trustCount, 1);
@@ -164,10 +165,10 @@ void main() {
     expect(find.text('공유할 카카오톡 아이디'), findsOneWidget);
     expect(find.text('fox_rain_me'), findsOneWidget);
 
-    await tester.tap(find.text('수락하고 공유하기'));
+    await tester.tap(find.text('공유하고 더 알아보기'));
     await tester.pumpAndSettle();
 
-    expect(find.text('카카오톡 아이디·실사진\n공개를 수락할까요?'), findsNothing);
+    expect(find.text('카카오톡 아이디·실사진을\n더 알아볼까요?'), findsNothing);
     expect(repository.trustCount, 1);
   });
 
@@ -193,17 +194,18 @@ void main() {
   });
 
   // 대장 전달 2026-11-16: 설명 아래 "수락은 취소할 수 없어요"(14/700 ink), 버튼 셋(사이 8) — 수락 · 조금 더 대화 · 거절하고 나가기.
-  testWidgets('시트 설명 아래 "수락은 취소할 수 없어요" 한 줄 · 버튼 셋은 사이 8', (tester) async {
+  // 사용자 pen 확정 12-18: 글자는 "공유는 취소할 수 없어요" · 수락 버튼은 "공유하고 더 알아보기".
+  testWidgets('시트 설명 아래 "공유는 취소할 수 없어요" 한 줄 · 버튼 셋은 사이 8', (tester) async {
     repository.room = Success(roomFixture(createdAt: hoursAgo(25)));
     await pump(tester);
 
-    final notice = tester.widget<Text>(find.text('수락은 취소할 수 없어요'));
+    final notice = tester.widget<Text>(find.text('공유는 취소할 수 없어요'));
     expect((notice.style!.fontSize, notice.style!.fontWeight, notice.style!.color), (14, FontWeight.w700, AppColors.ink));
     expect(
-      tester.getTopLeft(find.text('수락은 취소할 수 없어요')).dy,
+      tester.getTopLeft(find.text('공유는 취소할 수 없어요')).dy,
       greaterThan(tester.getBottomLeft(find.text(AppLocalizationsKo().chatGateBody(hours: 48))).dy),
     );
-    final accept = tester.getRect(find.widgetWithText(AppButton, '수락하고 공유하기'));
+    final accept = tester.getRect(find.widgetWithText(AppButton, '공유하고 더 알아보기'));
     final later = tester.getRect(find.widgetWithText(AppButton, '조금 더 대화해 볼게요'));
     final decline = tester.getRect(find.widgetWithText(AppButton, '거절하고 나가기'));
     expect(later.top - accept.bottom, 8);
@@ -229,13 +231,13 @@ void main() {
     repository.room = Success(roomFixture(createdAt: hoursAgo(1)));
     await pump(tester);
 
-    await tester.tap(find.text('수락하기'));
+    await tester.tap(find.text('공유하고 더 알아보기'));
     await tester.pumpAndSettle();
 
     expect(find.byKey(confirmPopupCardKey), findsOneWidget);
-    final buttons = find.descendant(of: find.byKey(confirmPopupCardKey), matching: find.byType(AppButton));
-    expect(tester.widget<AppButton>(buttons.last).variant, AppButtonVariant.primary);
-    expect(find.descendant(of: find.byKey(confirmPopupCardKey), matching: find.text('수락은 취소할 수 없어요')), findsNothing);
+    final confirm = find.descendant(of: find.byKey(confirmPopupCardKey), matching: find.widgetWithText(AppButton, '공유하고 더 알아보기'));
+    expect(tester.widget<AppButton>(confirm).variant, AppButtonVariant.primary);
+    expect(find.descendant(of: find.byKey(confirmPopupCardKey), matching: find.text('공유는 취소할 수 없어요')), findsNothing);
   });
 
   testWidgets('나가기 확인은 공용 확인 팝업 위험 변형이고 설명은 줄인 한 문장이다(사용자 2026-11-16)', (tester) async {
@@ -449,6 +451,26 @@ void main() {
 
       expect(repository.roomFetchCount, fetchesBefore);
       expect(find.text('old_id'), findsOneWidget);
+    });
+  });
+
+  // 실제 글꼴 Pretendard 로 "공유하고 더 알아보기" 16/700 은 1.0배에서 약 130 이라 반쪽(136)에 들어간다 — 폭으로는 나란히가 된다.
+  // 신뢰 수락 확인만 늘 쌓는다(사용자 결정 12-18 「추천대로」). 글꼴은 한 번 불러오면 뒤 시험에도 남아 파일 맨 끝 묶음에 둔다.
+  group('실제 글꼴(Pretendard) 1.0배', () {
+    setUpAll(loadPretendard);
+
+    testWidgets('배너 수락 확인 팝업은 라벨이 반쪽에 들어가도 확인 위 · 취소 아래로 쌓인다', (tester) async {
+      repository.room = Success(roomFixture(createdAt: hoursAgo(1)));
+      await pump(tester);
+
+      await tester.tap(find.text('공유하고 더 알아보기'));
+      await tester.pumpAndSettle();
+
+      final card = find.byKey(confirmPopupCardKey);
+      final confirm = tester.getRect(find.descendant(of: card, matching: find.widgetWithText(AppButton, '공유하고 더 알아보기')));
+      final cancel = tester.getRect(find.descendant(of: card, matching: find.widgetWithText(AppButton, '취소')));
+      expect(cancel.top - confirm.bottom, 8);
+      expect(confirm.width, cancel.width);
     });
   });
 }

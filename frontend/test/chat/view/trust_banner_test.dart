@@ -45,7 +45,7 @@ void main() {
               caption: caption,
               isMuted: isMuted,
               icon: icon,
-              actionLabel: withAction ? '수락하기' : null,
+              actionLabel: withAction ? '공유하고 더 알아보기' : null,
               onAction: withAction ? (onAction ?? () {}) : null,
             ),
           ],
@@ -89,7 +89,7 @@ void main() {
     expect((captionStyle.fontSize, captionStyle.fontWeight, captionStyle.height, captionStyle.color), (12, FontWeight.w400, 1.5, AppColors.muted));
   });
 
-  testWidgets('버튼 영역 — 안내 아래 12 · [0,16,16,16] · "수락하기" 328×44 primary', (tester) async {
+  testWidgets('버튼 영역 — 안내 아래 12 · [0,16,16,16] · "공유하고 더 알아보기" 328×44 primary', (tester) async {
     final banner = await pump(tester);
 
     final button = rectOf(tester, find.byType(AppButton), banner);
@@ -100,11 +100,11 @@ void main() {
     expect(tester.widget<AppButton>(find.byType(AppButton)).variant, AppButtonVariant.primary);
   });
 
-  testWidgets('"수락하기" 를 누르면 넘긴 동작을 부른다', (tester) async {
+  testWidgets('"공유하고 더 알아보기" 를 누르면 넘긴 동작을 부른다', (tester) async {
     var accepted = 0;
     await pump(tester, onAction: () => accepted += 1);
 
-    await tester.tap(find.text('수락하기'));
+    await tester.tap(find.text('공유하고 더 알아보기'));
     await tester.pump();
 
     expect(accepted, 1);

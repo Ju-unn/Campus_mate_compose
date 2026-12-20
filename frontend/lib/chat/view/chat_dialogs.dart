@@ -20,4 +20,6 @@ Future<bool> confirmTrustAccept(BuildContext context) => showConfirmPopup(
       title: context.l10n.chatTrustAcceptConfirmTitle,
       body: context.l10n.chatTrustAcceptConfirmBody,
       confirmLabel: context.l10n.chatTrustAcceptConfirmAction,
+      // 라벨 "공유하고 더 알아보기" 는 1.0배에서 반쪽에 겨우 들어가 나란히가 된다 — 이 팝업만 늘 쌓는다(사용자 결정 12-18).
+      stackButtons: true,
     );
