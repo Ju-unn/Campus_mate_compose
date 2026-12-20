@@ -74,6 +74,9 @@ class OfferStore:
     async def fetch_contact_block_partner_ids(self, profile_id, others):
         return set()
 
+    async def is_referral_pair(self, a, b):
+        return False
+
     async def fetch_interest_tags(self, profile_ids):
         return {pid: list(self.tags.get(pid, [])) for pid in profile_ids}
 
