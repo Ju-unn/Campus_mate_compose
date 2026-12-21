@@ -1961,6 +1961,7 @@ gcloud scheduler jobs create http campus-mate-card-reminder \
 - 하루는 **서버 시계의 한국 날짜**다. 쪽지는 켜진 쪽지 가운데 내 최근 `(켜진 수 − 1)`번에 없는 것에서 무작위로 고른다(`picker.py`), 장소 · 시간은 서버 상수(`content.py`, 각 30개)에서 날마다 무작위다. 기록에 글자를 그대로 남겨 목록을 나중에 고쳐도 지난 쪽지가 바뀌지 않는다.
 - DB 읽기 실패는 503 `AUTH_UNAVAILABLE`(기존 문구)이다. 로그에는 예외 이름만 남긴다.
 - **관리자**: `GET /admin/fortune-messages`(꺼진 것 포함 번호 순 전부) · `POST /admin/fortune-messages`(`{topic, headline ≤40자, body ≤60자}` → 201 `{id}`, 번호는 DB 가 주제 칸 `100 · 200 · 300 · 400` 의 다음 번호로 정한다, 칸이 차면 409 `topic_full`) · `PATCH /admin/fortune-messages/{id}`(`{active}`, **켜진 쪽지가 30개 이하이면 끄지 못한다 — 409 `too_few_active`**, 없는 번호 404 `not_found`, 이미 그 상태면 그대로 200). 12-12 사용자 결정으로 **넣기와 끄기 · 켜기만** 있고 글 고치기 · 지우기는 없다. 작업 기록 이름은 `fortune_message_create` · `fortune_message_enable` · `fortune_message_disable`(대상 종류 `fortune_message`). 깨기는 요청마다 표를 읽어 바로 반영된다. 쓰기는 두 관리자가 겹치지 않게 advisory lock 으로 줄 세운다(표를 잠그지 않아 깨기 읽기를 막지 않는다).
+- **서버로 바꿀 수 없는 글자(2026-12-21)**: 홈 카드를 깬 뒤 보이는 「내일 0시에 새 쿠키」(앱 ARB 키 `fortuneHomeDoneSub`)는 앱에 들어 있는 글자라 서버 · 관리자 웹에서 못 바꾸고 앱을 새로 빌드해야 한다. 서버가 바꿀 수 있는 것은 쪽지 120쌍(`fortune_messages`, 관리자 웹)뿐이다.
 
 **우리 통할까?(서버 `backend/app/chat/pair_game.py` + 기존 채팅 라우터, 설계 §5)**
 
