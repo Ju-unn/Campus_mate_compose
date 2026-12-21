@@ -1767,7 +1767,7 @@ DB 마이그레이션 1개(`20261123161541_card_decisions_rejected_at` — `card
 | 운영 적용 | **사용자 허락 뒤** MCP `apply_migration` 으로 파일 내용 그대로(`docs/SUPABASE.md` §4). 적용 전 운영 `messages` 행 수는 읽기로 확인해 둔다(제약을 짓는 동안 표가 잠깐 잠긴다) |
 | 되돌림 | 서버를 먼저 되돌린 뒤 `alter table public.messages drop constraint messages_client_id_unique, drop column client_id` (이것도 운영 쓰기라 사용자 허락) |
 
-## 커뮤니티 공지사항 (할 일 21, 브랜치 `feat/community-notices` — 19 브랜치 위) — **아직 merge 전 · DB 미적용 · 서버 미배포** (PR #801)
+## 커뮤니티 공지사항 (할 일 21, 브랜치 `feat/community-notices` — 19 브랜치 위) — **아직 merge 전 · DB 미적용 · 서버 미배포** (PR #801) — **2026-12-21 개정: 운영에서 쓰고 있다 — 운영 DB 에 `admin_create_notice` · 버킷 `community-notices` 가 있고 1.0.9 출시 공지를 올렸다(맨 아래 「관리자 웹 없이 공지 올리기」). 종전 제목의 「아직 merge 전 · DB 미적용 · 서버 미배포」 는 작성 당시 서술이다**
 
 설계 `docs/superpowers/specs/2026-11-24-community-notices-design.md`(19 의 `polls` 에 `kind='notice'` 로 얹음). 마이그레이션 `20261124090000_community_notices`(공개 버킷 `community-notices` 포함), 시험 `supabase/tests/community_notices_test.sql` · `backend/tests/community/test_community_notices.py` · `test_notice_image.py` · `backend/tests/admin/test_admin_notices.py` · `backend/tests/safety/test_report_poll.py` · `test_report_poll_comment.py`.
 
@@ -1787,6 +1787,29 @@ DB 마이그레이션 1개(`20261123161541_card_decisions_rejected_at` — `card
 | 가림 · 해제 | 기존 `POST /admin/content/polls/{id}/{blind,unblind}` 그대로(공지 댓글은 `poll-comments`) |
 
 작업 기록: `admin_actions` 의 `notice_create`(after = 제목 · 그림 경로) · `notice_delete`(before = 제목 · 그림 경로, reason), `target_type` `notice`. 그림 파일 고아 정리는 따로 없다 — 위 로그가 남으면 운영자가 지운다.
+
+**관리자 웹 없이 공지 올리기(2026-12-21 추가 — 1.0.9 출시 공지를 이 방법으로 운영에 게시했다, 22:58, 사용자 허락. 공지 게시는 운영 DB · Storage 쓰기라 매번 사용자 허락이 있어야 한다)**: 관리자 웹의 `POST /admin/notices` 와 **같은 순서**를 손으로 밟는 것이다 — ① 그림 만들기 ② 버킷에 올리기 ③ DB 함수 호출.
+
+1. **그림 만들기**: 원본 파일의 바이트를 서버 함수 `app.community.notice_image.prepare_notice_image(data: bytes) -> bytes` 에 넣는다(`backend/` 에서 서버 파이썬으로). 형식 판정 · 회전 반영 · 투명은 흰 바탕 · 긴 변 1600 · JPEG 품질 80 으로 다시 저장하는 것까지 위 표 `POST /admin/notices` 와 같다. 결과 JPEG 를 로컬 파일로 저장한다.
+2. **버킷에 올리기**: 공지 id 를 새로 정하고(uuid) 파일 이름을 **`<공지 id>.jpg`** 로 한다. §4-27 「배너 운영 방법」과 같은 CLI 다(전제: `supabase login` 이 된 상태):
+
+   ```bash
+   cd <그림이 있는 폴더>
+   supabase storage cp ./<공지 id>.jpg ss:///community-notices/<공지 id>.jpg --project-ref <project-ref> --experimental --content-type image/jpeg
+   ```
+
+3. **DB 함수 호출**: `public.admin_create_notice(p_admin, p_id, p_title, p_body, p_image_path, p_ip)` — 관리자 사용자 id · 위에서 정한 공지 id · 제목(1~40자) · 본문(1~2000자) · 그림 경로(`<공지 id>.jpg`, 그림이 없으면 null) · `p_ip`. 이 함수는 `service_role` 만 부를 수 있어(`execute` 를 다른 역할에서 뺐다) 서버와 같은 service key 로 `POST /rest/v1/rpc/admin_create_notice`(PostgREST)를 부르거나 SQL 편집기 · MCP `execute_sql` 로 `select public.admin_create_notice(...)` 를 돌린다. 이렇게 하면 `admin_actions` 에 `notice_create` 가 남는다. **서버를 거치지 않으니 접속 IP 가 없어 `p_ip` 는 null 이다**(관리자 웹은 요청 IP 를 넣는다).
+4. **점검**: 앱 커뮤니티 탭 공지 목록(`GET /community/notices`) 첫 줄이 새 공지인지, 그림 주소(`image_url`)가 200 으로 열리는지 본다. 그림을 올린 뒤 3번이 실패했다면(공지 줄이 없다면) 그림이 **고아**로 남는다 — 서버 경로는 DB 실패 때 그림을 지우지만 이 손 경로는 지우지 않는다. 지우는 법은 아래다.
+
+- **고아 그림 지우기**: `supabase storage rm` 은 `{"deleted":[]}` 만 내고 실제로는 안 지운다(2026-10-16 확인, CLI 2.117) — Storage REST 로 지운다. service key 를 셸 변수로만 받아 화면 · 로그에 찍지 않고, 끝나면 `unset` 한다:
+
+  ```bash
+  curl -X DELETE "https://<project-ref>.supabase.co/storage/v1/object/community-notices" -H "Authorization: Bearer $KEY" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"prefixes":["<공지 id>.jpg"]}'
+  ```
+
+  응답에 지운 객체 목록이 온다. 지운 뒤 `storage.objects` 를 SELECT 로 세어 0 인지 본다(SQL `delete from storage.objects` 는 보호 트리거에 막힌다).
+- **푸시는 나가지 않는다.** 공지 올리기는 관리자 웹 경로(`app/admin/notices.py`)에도 푸시가 없고, 이 손 경로는 서버 코드를 거치지 않으니 더더욱 없다 — 앱은 커뮤니티 탭의 공지 띠 · 목록에서 보인다.
+- **지우기**는 관리자 웹 `DELETE /admin/notices/{id}`(DB 함수 `admin_delete_notice`)가 그림까지 같이 지운다. 이 손 경로로 올린 공지도 같은 길로 내린다.
 
 ## 채팅 client_id 서버 처리 — 재전송 두 줄 막기 (1.0.7 #8, 2/3 서버) (PR #794) — **로컬만 · 운영 미배포**
 
