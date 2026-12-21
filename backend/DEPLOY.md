@@ -97,7 +97,7 @@ gcloud run services describe campus-mate-backend --region asia-northeast3 --form
 태그 주소(`<태그 주소>`)로 본다. 하나라도 어긋나면 전환하지 않는다:
 
 - `GET <태그 주소>/health` → 200 `{"status":"ok"}`
-- `GET <태그 주소>/app/version` → 200(운영 `MIN_APP_VERSION` 이 있으면 그 값 `{"min_version":"1.0.3"}`, 없으면 `null`, §4-20 — **2026-11-18 부터 운영 값은 `1.0.6`**, §4-34)
+- `GET <태그 주소>/app/version` → 200(운영 `MIN_APP_VERSION` 이 있으면 그 값 `{"min_version":"1.0.3"}`, 없으면 `null`, §4-20 — **2026-11-18 부터 운영 값은 `1.0.6`**, §4-34. **2026-12-21 개정: 운영 값은 `1.0.9` 라 `{"min_version":"1.0.9"}` 이 정상이다**, §5 개정 11 — 종전 값은 지우지 않는다)
 - 무인증 `POST <태그 주소>/batch/cleanup` → 401(배치 문이 닫혀 있는지, §4-3)
 - 새 리비전 ERROR 로그 0:
 
@@ -144,7 +144,7 @@ gcloud run services update campus-mate-backend --region asia-northeast3 --update
 
 코드로 센 설정은 **`Settings` 37개(env 22 · 시크릿 15) + 별도 클래스 `AdminWebSettings` 의 `ADMIN_ALLOWED_ORIGINS` 1개 = 38개**다(2026-11-13 `backend/app/settings.py` 를 직접 세었다 — 11-08 회의 묶음이 env 6개(`HOME_STATS_MIN_SIGNUPS` · `INQUIRY_NOTIFY_TO` · `INQUIRY_SMTP_USER` · `SMS_PROVIDER` · `SMS_DAILY_GLOBAL_LIMIT` · `PHONE_VERIFICATION_REQUIRED`)와 시크릿 4개(`INQUIRY_SMTP_PASSWORD` · `SOLAPI_API_KEY` · `SOLAPI_API_SECRET` · `SOLAPI_SENDER`)를 더했다, §4-25). **운영 서비스는 지금 env 34개**(2026-11-13 `00115-daq`, 대장 전달 값 — 이 문서 담당이 클라우드를 조회하지 않았다)다: `00109` · `00111` · `00113` 배포 때는 32개 그대로였고, 11-13 저녁에 `PHONE_VERIFICATION_REQUIRED` · `MIN_APP_VERSION` 두 개를 더해 34개가 됐다(§5). 38 과 34 가 다른 것은 기본값만 쓰는 이름이 있고(예: `ADMIN_MFA_MAX_AGE_HOURS` 는 운영에 넣지 않은 것으로 추정, §4-14) `settings.py` 밖의 `GRADUATE_VERIFICATION_ENABLED` 가 운영에 있기 때문으로 읽는다(이름을 하나씩 맞춰 보지는 못했다). **이 개수를 지키는 시험은 없다**(`backend/tests/test_deploy_docs.py` 는 개수가 아니라 `KAKAO_ADMIN_KEY` · `APPLE_PRIVATE_KEY` · `MIN_APP_VERSION` 문단과 `.env.example` 이름만 본다) — 그래서 **배포마다 위 "현행 배포 방식" (나) 의 "env 개수 · 이름 비교" 로 직전 리비전과 맞춰 본다.** 애플 키 6개는 운영 서비스에 모두 연결돼 있다(대장 전달 값). (종전 서술 2026-11-04 ~ 11-12: "`Settings` 27개(env 16 · 시크릿 11) + `AdminWebSettings` 1개 = 28개 … 운영 서비스는 env 27개(그중 시크릿 11) — `ADMIN_MFA_MAX_AGE_HOURS` · `MIN_APP_VERSION` 이 없고 `GRADUATE_VERIFICATION_ENABLED` 가 있어 27개, `MIN_APP_VERSION` 을 넣으면 28개". 2026-11-11 의 "코드 기준(운영 미배포) 38개, 운영은 이 값을 넣기 전까지 27개 그대로" 는 11-12 에 운영이 32개가 된 뒤로 낡았다.)
 
-**`MIN_APP_VERSION`(강제 업데이트 — 앱 1.0.1 이상 빌드부터 읽는다)** — 이 버전 **미만** 인 앱을 "업데이트해 주세요" 화면으로 막는다. `GET /app/version`(인증 없음, 응답 `{"min_version": "<버전>"}` 또는 `{"min_version": null}`, `Cache-Control: public, max-age=300`)이 이 값을 알려 주고 앱이 시작할 때와 앱으로 돌아올 때 비교한다. 1.0.0 은 이 경로를 읽지 않아 막히지 않고, 이 경로를 읽는 첫 공개 버전은 1.0.2 다(§4-20). 코드 기본은 비어 있어 아무도 막지 않는다(**운영은 2026-11-13 부터 `1.0.3`** — 아래 예외). 형식이 `숫자.숫자.숫자` 가 아니면(예: `1.0`, `1.0.1+19`) 서버는 뜨고 로그에 경고(`MIN_APP_VERSION 형식이 올바르지 않아 무시한다`)만 남긴 채 막지 않는다. **고친 빌드가 두 스토어(구글 플레이 · 앱 스토어)에서 모두 공개된 뒤에만 올린다** — 공개되기 전에 올리면 업데이트할 곳이 없는 사람이 앱을 쓸 수 없다. **2026-11-13 예외(사용자 결정): 이 원칙을 알고도 `PHONE_VERIFICATION_REQUIRED=true` 와 함께 `MIN_APP_VERSION=1.0.3` 을 두 스토어 공개 전에 미리 켰다**(운영 `00115-daq`, 사용자 「지금 켜기」, 대장 전달 값 — 이 문서 담당이 직접 보지 못했다). 이유: 스토어가 승인한 1.0.2 에는 문자 인증 화면이 없다 — 인증 필수만 켜면 1.0.2 사용자가 이유도 모른 채 가입에서 막히고, 둘 다 끄면 인증 없는 번호가 저장된다. 둘 다 켜면 1.0.2 는 업데이트 안내 화면으로 막힌다. **출시 순서(사용자 결정): 1.0.2 공개 → 1.0.3 긴급 업데이트.** 1.0.3 이 두 스토어에 공개되기 전까지 1.0.2 앱은 쓸 수 없다(§5 열려 있는 것 12). 올리거나 바꾸는 법은 env 하나를 **더하는** 명령이다 — 위 "현행 배포 방식" 의 "env 만 바꿀 때" 로 0% 점검 뒤 전환한다: `gcloud run services update campus-mate-backend --region asia-northeast3 --update-env-vars MIN_APP_VERSION=<버전> --no-traffic --tag <태그>`(새 리비전이 뜬다). 푸는 법은 `--remove-env-vars MIN_APP_VERSION`(같은 절차, 앱은 다음 시작 또는 앱으로 돌아올 때 풀린다). 급하면 두 env 가 모두 없는 `00113-suh` 로 트래픽을 돌린다(위 (다), 2026-11-13 기준). **2026-11-13 밤 개정: 운영이 `00121-his` 로 올라간 뒤로는 `00113-suh` 로 돌리면 #732 ~ #734 서버 코드(초대 코드 번호 전 거절 · 배치 끝까지 읽기 · 운영 기록 줄 · 구글 결제 v2 대조)까지 빠진다 — 두 env 만 끄려면 `--remove-env-vars PHONE_VERIFICATION_REQUIRED,MIN_APP_VERSION` 을 위 "env 만 바꿀 때" 절차로 쓴다**(§4-30). 앱이 서버를 못 부르거나(장애 · 3초 시간 초과) 응답이 이상하면 앱은 막지 않는다 — 서버 장애로 앱이 잠기지 않는다. **예시 값 `1.0.1` 로는 아무도 막히지 않는다**(1.0.0 앱은 이 경로를 읽지 않고, 읽는 앱은 1.0.1 이상이다) — 처음으로 사람을 막는 값은 1.0.2 보다 높은 다음 버전 숫자다(§4-20) — 2026-11-13 에 올린 `1.0.3` 이 그 값이다(1.0.2 이하가 막힌다). **2026-11-18 개정(사용자 요청 「최소버전 업데이트해줘」): 두 스토어에 1.0.6 이 공개된 것을 확인하고 `MIN_APP_VERSION` 을 `1.0.6` 으로 올렸다**(env 만 바꾼 배포, 서버 `00139-lit`, 되돌림 `00137-wiz`, §4-34 · §5 개정 7) — 1.0.5 이하는 업데이트 안내 화면으로 막힌다. 위 `1.0.3` 서술은 종전 값이다.
+**`MIN_APP_VERSION`(강제 업데이트 — 앱 1.0.1 이상 빌드부터 읽는다)** — 이 버전 **미만** 인 앱을 "업데이트해 주세요" 화면으로 막는다. `GET /app/version`(인증 없음, 응답 `{"min_version": "<버전>"}` 또는 `{"min_version": null}`, `Cache-Control: public, max-age=300`)이 이 값을 알려 주고 앱이 시작할 때와 앱으로 돌아올 때 비교한다. 1.0.0 은 이 경로를 읽지 않아 막히지 않고, 이 경로를 읽는 첫 공개 버전은 1.0.2 다(§4-20). 코드 기본은 비어 있어 아무도 막지 않는다(**운영은 2026-11-13 부터 `1.0.3`** — 아래 예외). 형식이 `숫자.숫자.숫자` 가 아니면(예: `1.0`, `1.0.1+19`) 서버는 뜨고 로그에 경고(`MIN_APP_VERSION 형식이 올바르지 않아 무시한다`)만 남긴 채 막지 않는다. **고친 빌드가 두 스토어(구글 플레이 · 앱 스토어)에서 모두 공개된 뒤에만 올린다** — 공개되기 전에 올리면 업데이트할 곳이 없는 사람이 앱을 쓸 수 없다. **2026-11-13 예외(사용자 결정): 이 원칙을 알고도 `PHONE_VERIFICATION_REQUIRED=true` 와 함께 `MIN_APP_VERSION=1.0.3` 을 두 스토어 공개 전에 미리 켰다**(운영 `00115-daq`, 사용자 「지금 켜기」, 대장 전달 값 — 이 문서 담당이 직접 보지 못했다). 이유: 스토어가 승인한 1.0.2 에는 문자 인증 화면이 없다 — 인증 필수만 켜면 1.0.2 사용자가 이유도 모른 채 가입에서 막히고, 둘 다 끄면 인증 없는 번호가 저장된다. 둘 다 켜면 1.0.2 는 업데이트 안내 화면으로 막힌다. **출시 순서(사용자 결정): 1.0.2 공개 → 1.0.3 긴급 업데이트.** 1.0.3 이 두 스토어에 공개되기 전까지 1.0.2 앱은 쓸 수 없다(§5 열려 있는 것 12). 올리거나 바꾸는 법은 env 하나를 **더하는** 명령이다 — 위 "현행 배포 방식" 의 "env 만 바꿀 때" 로 0% 점검 뒤 전환한다: `gcloud run services update campus-mate-backend --region asia-northeast3 --update-env-vars MIN_APP_VERSION=<버전> --no-traffic --tag <태그>`(새 리비전이 뜬다). 푸는 법은 `--remove-env-vars MIN_APP_VERSION`(같은 절차, 앱은 다음 시작 또는 앱으로 돌아올 때 풀린다). 급하면 두 env 가 모두 없는 `00113-suh` 로 트래픽을 돌린다(위 (다), 2026-11-13 기준). **2026-11-13 밤 개정: 운영이 `00121-his` 로 올라간 뒤로는 `00113-suh` 로 돌리면 #732 ~ #734 서버 코드(초대 코드 번호 전 거절 · 배치 끝까지 읽기 · 운영 기록 줄 · 구글 결제 v2 대조)까지 빠진다 — 두 env 만 끄려면 `--remove-env-vars PHONE_VERIFICATION_REQUIRED,MIN_APP_VERSION` 을 위 "env 만 바꿀 때" 절차로 쓴다**(§4-30). 앱이 서버를 못 부르거나(장애 · 3초 시간 초과) 응답이 이상하면 앱은 막지 않는다 — 서버 장애로 앱이 잠기지 않는다. **예시 값 `1.0.1` 로는 아무도 막히지 않는다**(1.0.0 앱은 이 경로를 읽지 않고, 읽는 앱은 1.0.1 이상이다) — 처음으로 사람을 막는 값은 1.0.2 보다 높은 다음 버전 숫자다(§4-20) — 2026-11-13 에 올린 `1.0.3` 이 그 값이다(1.0.2 이하가 막힌다). **2026-11-18 개정(사용자 요청 「최소버전 업데이트해줘」): 두 스토어에 1.0.6 이 공개된 것을 확인하고 `MIN_APP_VERSION` 을 `1.0.6` 으로 올렸다**(env 만 바꾼 배포, 서버 `00139-lit`, 되돌림 `00137-wiz`, §4-34 · §5 개정 7) — 1.0.5 이하는 업데이트 안내 화면으로 막힌다. 위 `1.0.3` 서술은 종전 값이다. **2026-12-21 개정(사용자 요청 「최소버전 올려줘」, 1.0.9 가 두 스토어에 공개된 뒤 — 공개 21:54, 올린 것은 같은 날 약 23시): `MIN_APP_VERSION` 을 `1.0.9` 로 올렸다**(env 만 바꾼 배포, 서버 `00174-zuv`, 되돌림 `00172-pok` = 최소 `1.0.7`, §5 개정 11). 이제 1.0.7 · 1.0.8 도 업데이트 안내 화면으로 막힌다. 위 `1.0.6` 서술은 종전 값이다(그 사이 `1.0.7` 도 있었다 — §5 개정 8).
 
 **빈 값이면 서버가 뜨지 않는 env 는 6개다**(2026-11-13 서버 PR #727, `backend/app/settings.py` 의 `Field(min_length=1)`을 직접 읽어 확인했다 — 종전에는 `IDENTITY_HMAC_KEY` · `OPENAI_API_KEY` · `PHONE_ENCRYPTION_KEY` 3개였다. 나머지 셋은 비어도 떴고, 빈 서명 비밀이면 서명 검증이 통과하는 것이 11-13 최종 점검에서 나왔다): `SUPABASE_SERVICE_ROLE_KEY` · `AUTH_HOOK_SIGNING_SECRET` · `DISCORD_WEBHOOK_URL` · `OPENAI_API_KEY` · `IDENTITY_HMAC_KEY` · `PHONE_ENCRYPTION_KEY`. 여섯 다 시크릿이다(Secret Manager 이름 `supabase-service-role-key` · `auth-hook-signing-secret` · `discord-review-webhook-url` · `open-api-key` · `identity-hmac-key` · `phone-number-encryption-key`). 값이 비어 있거나 목록에서 빠지면 그 새 리비전은 부팅에서 멈춘다 — 0% 로 올린 리비전이면 트래픽은 옛 리비전에 남는다(위 (나)). `SUPABASE_URL` · `GOOGLE_CLOUD_PROJECT` 도 아예 없으면 못 뜨지만 빈 글자는 막지 않는다. `00113-suh` 가 100% 로 떠 있으므로 그 시점에 여섯 값은 비어 있지 않았던 것으로 읽는다(기동했다는 사실로 읽은 것이고 길이를 직접 본 결과는 전달받지 못했다).
 
@@ -1161,7 +1161,7 @@ DB 변경 없음, 새 시크릿 · 새 Cloud Tasks 큐 · 새 Scheduler job 없�
 - **롤백**: 서버를 `00097` 로 내리면 이 경로가 사라져 404 가 되지만, 앱은 200 이 아닌 답을 "알아내지 못함 = 막지 않음"으로 읽어 막지 않는다(`AppVersionRepository.fetchMinimum`) — 롤백은 안전하다. 이미 올린 `MIN_APP_VERSION` 만 풀 때는 코드 롤백이 필요 없다(§2 `--remove-env-vars`). 하한은 그대로 **`00063` 아래 금지 + `00087` 이전 금지**(§4-14).
 
 **배포 후 점검 목록 (다음 배포에도 같은 목록을 쓴다)**
-- `/health` 200 · 무인증 `GET /app/version` 200 `{"min_version":null}` + 헤더 `Cache-Control: public, max-age=300`(`MIN_APP_VERSION` 을 비운 채) (2026-11-13 부터 운영 값은 `1.0.3` 이라 `{"min_version":"1.0.3"}` 이 정상이다 — **2026-11-18 개정: `1.0.6` 으로 올라 `{"min_version":"1.0.6"}` 이 정상이다**, §4-34)
+- `/health` 200 · 무인증 `GET /app/version` 200 `{"min_version":null}` + 헤더 `Cache-Control: public, max-age=300`(`MIN_APP_VERSION` 을 비운 채) (2026-11-13 부터 운영 값은 `1.0.3` 이라 `{"min_version":"1.0.3"}` 이 정상이다 — **2026-11-18 개정: `1.0.6` 으로 올라 `{"min_version":"1.0.6"}` 이 정상이다**, §4-34. **2026-12-21 개정 2: `1.0.9` 로 올라 `{"min_version":"1.0.9"}` 이 정상이다**, §5 개정 11)
 - 무인증 `POST /batch/cleanup` 401 · 새 리비전 ERROR 로그 0 · env 개수(§2)
 - AAB 매니페스트 `versionName` · 카카오 스킴 `kakao<키>` 채워짐 · 업로드 키 서명(`frontend/run.md`)
 - 두 스토어에 고친 빌드가 공개된 것을 확인한 뒤에만 `MIN_APP_VERSION` 결정(2026-11-13 예외: 공개 전에 `1.0.3` 으로 켰다, §2)
@@ -1767,7 +1767,7 @@ DB 마이그레이션 1개(`20261123161541_card_decisions_rejected_at` — `card
 | 운영 적용 | **사용자 허락 뒤** MCP `apply_migration` 으로 파일 내용 그대로(`docs/SUPABASE.md` §4). 적용 전 운영 `messages` 행 수는 읽기로 확인해 둔다(제약을 짓는 동안 표가 잠깐 잠긴다) |
 | 되돌림 | 서버를 먼저 되돌린 뒤 `alter table public.messages drop constraint messages_client_id_unique, drop column client_id` (이것도 운영 쓰기라 사용자 허락) |
 
-## 커뮤니티 공지사항 (할 일 21, 브랜치 `feat/community-notices` — 19 브랜치 위) — **아직 merge 전 · DB 미적용 · 서버 미배포** (PR #801)
+## 커뮤니티 공지사항 (할 일 21, 브랜치 `feat/community-notices` — 19 브랜치 위) — **아직 merge 전 · DB 미적용 · 서버 미배포** (PR #801) — **2026-12-21 개정: 운영에서 쓰고 있다 — 운영 DB 에 `admin_create_notice` · 버킷 `community-notices` 가 있고 1.0.9 출시 공지를 올렸다(맨 아래 「관리자 웹 없이 공지 올리기」). 종전 제목의 「아직 merge 전 · DB 미적용 · 서버 미배포」 는 작성 당시 서술이다**
 
 설계 `docs/superpowers/specs/2026-11-24-community-notices-design.md`(19 의 `polls` 에 `kind='notice'` 로 얹음). 마이그레이션 `20261124090000_community_notices`(공개 버킷 `community-notices` 포함), 시험 `supabase/tests/community_notices_test.sql` · `backend/tests/community/test_community_notices.py` · `test_notice_image.py` · `backend/tests/admin/test_admin_notices.py` · `backend/tests/safety/test_report_poll.py` · `test_report_poll_comment.py`.
 
@@ -1787,6 +1787,29 @@ DB 마이그레이션 1개(`20261123161541_card_decisions_rejected_at` — `card
 | 가림 · 해제 | 기존 `POST /admin/content/polls/{id}/{blind,unblind}` 그대로(공지 댓글은 `poll-comments`) |
 
 작업 기록: `admin_actions` 의 `notice_create`(after = 제목 · 그림 경로) · `notice_delete`(before = 제목 · 그림 경로, reason), `target_type` `notice`. 그림 파일 고아 정리는 따로 없다 — 위 로그가 남으면 운영자가 지운다.
+
+**관리자 웹 없이 공지 올리기(2026-12-21 추가 — 1.0.9 출시 공지를 이 방법으로 운영에 게시했다, 22:58, 사용자 허락. 공지 게시는 운영 DB · Storage 쓰기라 매번 사용자 허락이 있어야 한다)**: 관리자 웹의 `POST /admin/notices` 와 **같은 순서**를 손으로 밟는 것이다 — ① 그림 만들기 ② 버킷에 올리기 ③ DB 함수 호출.
+
+1. **그림 만들기**: 원본 파일의 바이트를 서버 함수 `app.community.notice_image.prepare_notice_image(data: bytes) -> bytes` 에 넣는다(`backend/` 에서 서버 파이썬으로). 형식 판정 · 회전 반영 · 투명은 흰 바탕 · 긴 변 1600 · JPEG 품질 80 으로 다시 저장하는 것까지 위 표 `POST /admin/notices` 와 같다. 결과 JPEG 를 로컬 파일로 저장한다.
+2. **버킷에 올리기**: 공지 id 를 새로 정하고(uuid) 파일 이름을 **`<공지 id>.jpg`** 로 한다. §4-27 「배너 운영 방법」과 같은 CLI 다(전제: `supabase login` 이 된 상태):
+
+   ```bash
+   cd <그림이 있는 폴더>
+   supabase storage cp ./<공지 id>.jpg ss:///community-notices/<공지 id>.jpg --project-ref <project-ref> --experimental --content-type image/jpeg
+   ```
+
+3. **DB 함수 호출**: `public.admin_create_notice(p_admin, p_id, p_title, p_body, p_image_path, p_ip)` — 관리자 사용자 id · 위에서 정한 공지 id · 제목(1~40자) · 본문(1~2000자) · 그림 경로(`<공지 id>.jpg`, 그림이 없으면 null) · `p_ip`. 이 함수는 `service_role` 만 부를 수 있어(`execute` 를 다른 역할에서 뺐다) 서버와 같은 service key 로 `POST /rest/v1/rpc/admin_create_notice`(PostgREST)를 부르거나 SQL 편집기 · MCP `execute_sql` 로 `select public.admin_create_notice(...)` 를 돌린다. 이렇게 하면 `admin_actions` 에 `notice_create` 가 남는다. **서버를 거치지 않으니 접속 IP 가 없어 `p_ip` 는 null 이다**(관리자 웹은 요청 IP 를 넣는다).
+4. **점검**: 앱 커뮤니티 탭 공지 목록(`GET /community/notices`) 첫 줄이 새 공지인지, 그림 주소(`image_url`)가 200 으로 열리는지 본다. 그림을 올린 뒤 3번이 실패했다면(공지 줄이 없다면) 그림이 **고아**로 남는다 — 서버 경로는 DB 실패 때 그림을 지우지만 이 손 경로는 지우지 않는다. 지우는 법은 아래다.
+
+- **고아 그림 지우기**: `supabase storage rm` 은 `{"deleted":[]}` 만 내고 실제로는 안 지운다(2026-10-16 확인, CLI 2.117) — Storage REST 로 지운다. service key 를 셸 변수로만 받아 화면 · 로그에 찍지 않고, 끝나면 `unset` 한다:
+
+  ```bash
+  curl -X DELETE "<Supabase 주소>/storage/v1/object/community-notices" -H "Authorization: Bearer $KEY" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"prefixes":["<공지 id>.jpg"]}'
+  ```
+
+  응답에 지운 객체 목록이 온다. 지운 뒤 `storage.objects` 를 SELECT 로 세어 0 인지 본다(SQL `delete from storage.objects` 는 보호 트리거에 막힌다).
+- **푸시는 나가지 않는다.** 공지 올리기는 관리자 웹 경로(`app/admin/notices.py`)에도 푸시가 없고, 이 손 경로는 서버 코드를 거치지 않으니 더더욱 없다 — 앱은 커뮤니티 탭의 공지 띠 · 목록에서 보인다.
+- **지우기**는 관리자 웹 `DELETE /admin/notices/{id}`(DB 함수 `admin_delete_notice`)가 그림까지 같이 지운다. 이 손 경로로 올린 공지도 같은 길로 내린다.
 
 ## 채팅 client_id 서버 처리 — 재전송 두 줄 막기 (1.0.7 #8, 2/3 서버) (PR #794) — **로컬만 · 운영 미배포**
 
@@ -1938,6 +1961,7 @@ gcloud scheduler jobs create http campus-mate-card-reminder \
 - 하루는 **서버 시계의 한국 날짜**다. 쪽지는 켜진 쪽지 가운데 내 최근 `(켜진 수 − 1)`번에 없는 것에서 무작위로 고른다(`picker.py`), 장소 · 시간은 서버 상수(`content.py`, 각 30개)에서 날마다 무작위다. 기록에 글자를 그대로 남겨 목록을 나중에 고쳐도 지난 쪽지가 바뀌지 않는다.
 - DB 읽기 실패는 503 `AUTH_UNAVAILABLE`(기존 문구)이다. 로그에는 예외 이름만 남긴다.
 - **관리자**: `GET /admin/fortune-messages`(꺼진 것 포함 번호 순 전부) · `POST /admin/fortune-messages`(`{topic, headline ≤40자, body ≤60자}` → 201 `{id}`, 번호는 DB 가 주제 칸 `100 · 200 · 300 · 400` 의 다음 번호로 정한다, 칸이 차면 409 `topic_full`) · `PATCH /admin/fortune-messages/{id}`(`{active}`, **켜진 쪽지가 30개 이하이면 끄지 못한다 — 409 `too_few_active`**, 없는 번호 404 `not_found`, 이미 그 상태면 그대로 200). 12-12 사용자 결정으로 **넣기와 끄기 · 켜기만** 있고 글 고치기 · 지우기는 없다. 작업 기록 이름은 `fortune_message_create` · `fortune_message_enable` · `fortune_message_disable`(대상 종류 `fortune_message`). 깨기는 요청마다 표를 읽어 바로 반영된다. 쓰기는 두 관리자가 겹치지 않게 advisory lock 으로 줄 세운다(표를 잠그지 않아 깨기 읽기를 막지 않는다).
+- **서버로 바꿀 수 없는 글자(2026-12-21)**: 홈 카드를 깬 뒤 보이는 「내일 0시에 새 쿠키」(앱 ARB 키 `fortuneHomeDoneSub`)는 앱에 들어 있는 글자라 서버 · 관리자 웹에서 못 바꾸고 앱을 새로 빌드해야 한다. 서버가 바꿀 수 있는 것은 쪽지 120쌍(`fortune_messages`, 관리자 웹)뿐이다.
 
 **우리 통할까?(서버 `backend/app/chat/pair_game.py` + 기존 채팅 라우터, 설계 §5)**
 
@@ -1961,9 +1985,11 @@ gcloud scheduler jobs create http campus-mate-card-reminder \
 
 **2026-12-20 개정(대장 전달 값 — 이 문서 담당이 스토어 콘솔을 보지 않았다)**: 앱 1.0.9 는 **안드로이드 vc36 · iOS 빌드 46**(둘 다 main `6fdf586b` 기준)이고 **2026-12-20 에 두 스토어 심사에 제출했다.** (종전 서술: 「1.0.9(vc35) … 12-14 AAB 빌드 중이고 스토어 제출은 아직」.) 구글 플레이 거절의 원인은 **개인 계정인데 금융 기능 신고가 「모바일 결제 및 디지털 지갑」으로 되어 있던 것**이었고, 신고를 **「금융 기능 없음」**으로 정정했다. 같은 날 Play 데이터 보안 양식의 계정 삭제 링크를 홈페이지의 `/account-deletion/` 으로 바꿨고(홈페이지 경로만 적는다), 제출 21(vc36 + 데이터 보안 + 금융 기능)이 검토 중이다. `MIN_APP_VERSION` 을 1.0.9 로 올리는 일은 위 그대로 두 스토어 공개 뒤다.
 
+**2026-12-21 개정(대장 전달 값 — 이 문서 담당이 스토어 콘솔 · 클라우드를 조회하지 않았다)**: **1.0.9 가 2026-12-21 21:54(KST)에 두 스토어에 공개됐다** — 안드로이드 versionCode 36(1.0.9, 전체 출시), iOS 빌드 46(1.0.9), 둘 다 main `6fdf586b` 에서 빌드했다. 앞 공개판은 1.0.7(vc34)이다. Play 는 관리형 게시가 켜져 있었다(승인 뒤 사용자가 「게시」). 같은 날 사용자 허락(「최소버전 올려줘」)으로 `MIN_APP_VERSION` 을 **`1.0.9`** 로 올렸다 — §5 개정 11. (종전 서술: 「앱 1.0.9(vc35) … 스토어 제출은 아직」 · 「`MIN_APP_VERSION` 을 1.0.9 로 올리는 일은 … 아직 아님」 · 「2026-12-20 에 두 스토어 심사에 제출했다」.) **Play 정책 경고 「데이터 보안 양식의 계정 삭제 링크가 잘못됨」**(12-10 에 생겼고 대상은 옛 노션 주소)은 12-21 에도 「오류」 표시로 남아 있고 기한은 12-23 이다. 12-20 에 데이터 보안 양식의 링크를 홈페이지 `/account-deletion/` 으로 바꾼 제출 21 이 12-21 16:45 에 승인됐으니, 경고가 사라지는지는 12-22 에 확인한다(아직 확인하지 못했다).
+
 **폰 시험(12-13 ~ 14, 시험 계정 · 시험 태그 주소, 대장 전달 값)**: 우리 통할까? 푸시 경로 · 상대 나감 · 주 한도 · 5/5 · 0/5 결과 · 동시 시작(늦은 쪽 409 `PAIR_GAME_STARTED` → 방으로 돌아가 「나도 하기」) · 포춘 화면 pen 대조 · 0시 지나 홈 카드 리셋 · 연속 일수가 모두 통과했다. 시험 계정 정보 · 주소는 이 문서에 적지 않는다.
 
-- **확인하지 못한 것**: DB 일곱 개의 원격 version · 이름과 운영 마이그레이션 개수(저장소 133개와 같을 것으로 읽지만 `list_migrations` 로 확인하지 않았다), 리비전 `00168` · `00169` 의 정체(시험 리비전으로 읽는다), 앱 1.0.9 스토어 상태(2026-12-20 개정: 두 스토어에 제출했다 — 위 「2026-12-20 개정」 문단).
+- **확인하지 못한 것**: DB 일곱 개의 원격 version · 이름과 운영 마이그레이션 개수(저장소 133개와 같을 것으로 읽지만 `list_migrations` 로 확인하지 않았다), 리비전 `00168` · `00169` 의 정체(시험 리비전으로 읽는다), 앱 1.0.9 스토어 상태(2026-12-20 개정: 두 스토어에 제출했다 — 위 「2026-12-20 개정」 문단. 2026-12-21 개정: 두 스토어에 공개됐다 — 위 「2026-12-21 개정」 문단).
 - **PR 상태(2026-12-14 개정)**: #854(관리자 웹 우리 통할까? 질문 관리, merge `4cb87abc`)와 #848(관리자 웹 달별 매출 · 신고자 · 탈퇴 사유, merge `8c3b5298`)은 이미 main 에 merge 됐다. #850(포춘쿠키 · 우리 통할까? 설계서 · 계획서)은 아직 draft 다. (종전 서술: 「#854 · #848 은 충돌을 풀고 곧 merge 예정」.)
 
 ## 2026-12-18 ~ 20 추천으로 이어진 두 사람 서로 카드 제외 (DB `20261218120000` + 서버, 앱 PR 없음, 서버 PR #864) — **main `0fad462b` 에 merge 됨 · 2026-12-20 운영 반영 끝(DB 적용 → 서버 `00172-pok` 100%)**. 종전 제목: "… 운영 DB · 서버 반영 진행 중(2026-12-20)"
@@ -1980,7 +2006,9 @@ gcloud scheduler jobs create http campus-mate-card-reminder \
 
 **운영 반영(2026-12-20, 대장이 직접 확인한 값 — 이 문서 담당이 클라우드를 조회하지 않았다)**: ① DB — 운영에 적용했다(원격 마이그레이션 version `20261220085004`, 원격 이름 `match_candidates_exclude_referral_pair`, 원격 개수 134개, 함수 `match_candidates` 의 시그니처 · 권한은 전후가 같다). ② 서버 — 리비전 `campus-mate-backend-00172-pok`(태그 `r1220`)를 트래픽 0% 로 점검했다(health 200 · `/app/version` 의 최소 버전 1.0.7 · 인증 없는 batch 호출 401 · 환경변수 34개 이름이 직전과 같음 · ERROR 0). 그 뒤 100% 로 옮겼고 5분 관찰에서 ERROR 0 · 5xx 0 이다. **되돌림 대상은 `00170-dop`**(위 되돌림 문단). (종전 서술: 「운영 DB 적용 여부 · 서버 리비전 이름과 100% 시점 — 반영이 진행 중이라 이 문서는 값을 적지 않았다」.)
 
-## 5. 현재 배포 상태 (아래 표는 2026-11-14 새벽 기준 — 2026-11-16 개정은 개정 5 바로 아래 네 문단(종전 서술: "첫 네 문단", 그 앞 "첫 세 문단"), 2026-11-17 개정 5 는 개정 6 바로 아래 문단, 2026-11-18 개정 6 은 개정 7 바로 아래 문단, 2026-11-18 개정 7 은 개정 8 바로 아래 문단, 2026-12-01 개정 8 은 개정 9 바로 아래 문단, 2026-12-14 개정 9 는 개정 10 바로 아래 문단, 지금 운영은 2026-12-20 개정 10 — 맨 위 문단)
+## 5. 현재 배포 상태 (아래 표는 2026-11-14 새벽 기준 — 2026-11-16 개정은 개정 5 바로 아래 네 문단(종전 서술: "첫 네 문단", 그 앞 "첫 세 문단"), 2026-11-17 개정 5 는 개정 6 바로 아래 문단, 2026-11-18 개정 6 은 개정 7 바로 아래 문단, 2026-11-18 개정 7 은 개정 8 바로 아래 문단, 2026-12-01 개정 8 은 개정 9 바로 아래 문단, 2026-12-14 개정 9 는 개정 10 바로 아래 문단, 2026-12-20 개정 10 은 개정 11 바로 아래 문단, 지금 운영은 2026-12-21 개정 11 — 맨 위 문단. 종전 서술: 「지금 운영은 2026-12-20 개정 10 — 맨 위 문단」)
+
+**2026-12-21 개정 11(밤, 대장 전달 값 — 이 문서 담당이 클라우드 · 스토어 콘솔을 조회하지 않았다): 운영 트래픽 100% 는 `campus-mate-backend-00174-zuv`(태그 `m1221`)다. 바로 앞 운영은 `campus-mate-backend-00172-pok`(태그 `r1220`)이고 이것이 되돌림 대상이다(§2 (다)).** 이 리비전은 **env 만 바꾼 배포**다 — `gcloud run services update campus-mate-backend --region asia-northeast3 --update-env-vars MIN_APP_VERSION=1.0.9 --no-traffic --tag m1221`(§2 「env · 시크릿만 바꿀 때」)로 `MIN_APP_VERSION` 을 `1.0.7` 에서 **`1.0.9`** 로 올렸고, 코드는 `00172-pok`(추천 관계 제외 PR #864 포함)와 같다. 사용자 허락은 「최소버전 올려줘」(2026-12-21, 두 스토어 공개 21:54 뒤 약 23시). 트래픽 0% 점검: `/health` 200 · `/app/version` `{"min_version":"1.0.9"}` · 무인증 `POST /batch/cleanup` 401 · 환경변수 34개 이름이 `00172-pok` 과 같음 · 같은 이미지 · ERROR 0. 그 뒤 100% 로 옮겼다. **되돌림**: 트래픽을 `00172-pok`(최소 `1.0.7`)으로 옮긴다. **영향**: 이제 1.0.7 · 1.0.8 앱은 업데이트 안내 화면으로 막힌다(앱이 서버를 못 부르면 막지 않는 것은 그대로, §4-20). 새 env · 시크릿 · 마이그레이션 · Scheduler job 은 없다(Scheduler 는 개정 8 의 5개 그대로, 운영 마이그레이션은 개정 10 의 134개 그대로). 앱 1.0.9 는 같은 날 두 스토어에 공개됐다(안드로이드 vc36 · iOS 빌드 46, 위 「2026-12-12 ~ 14 미니 게임 묶음」 절 「2026-12-21 개정」). **개정 10 의 「운영 100% 는 `00172-pok`」 은 이 개정으로 대체됐다.** 개정 10 이하와 표는 종전 서술이다.
 
 **2026-12-20 개정 10(대장 전달 값 — 이 문서 담당이 클라우드를 조회하지 않았다): 운영 트래픽 100% 는 `campus-mate-backend-00172-pok`(태그 `r1220`, main `0fad462b` 기준)다. 바로 앞 운영은 `campus-mate-backend-00170-dop`(태그 `h1212`)이고 이것이 되돌림 대상이다(§2 (다)).** 이 리비전은 추천으로 이어진 두 사람 서로 카드 제외(PR #864)의 서버 쪽(`cards/repository.py` `is_referral_pair` · `cards/paid_offer.py` `target_eligible`)을 싣는다 — 「2026-12-18 ~ 20 추천으로 이어진 두 사람 서로 카드 제외」 절. 같은 날 운영 DB 에 마이그레이션 `20261220085004`(원격 이름 `match_candidates_exclude_referral_pair`)를 먼저 적용해 원격이 134개다. 트래픽 0% 점검(health 200 · 최소 버전 1.0.7 · 무인증 batch 401 · 환경변수 34개 이름 같음 · ERROR 0) 뒤 100% 로 옮겼고 5분 관찰은 ERROR 0 · 5xx 0 이다. 새 env · 시크릿 · Scheduler job 은 없다(Scheduler 는 개정 8 의 5개 그대로). **개정 9 의 「운영 100% 는 `00170-dop`」 은 이 개정으로 대체됐다.** 개정 9 이하와 표는 종전 서술이다.
 
