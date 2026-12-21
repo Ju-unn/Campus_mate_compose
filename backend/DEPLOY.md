@@ -1804,7 +1804,7 @@ DB 마이그레이션 1개(`20261123161541_card_decisions_rejected_at` — `card
 - **고아 그림 지우기**: `supabase storage rm` 은 `{"deleted":[]}` 만 내고 실제로는 안 지운다(2026-10-16 확인, CLI 2.117) — Storage REST 로 지운다. service key 를 셸 변수로만 받아 화면 · 로그에 찍지 않고, 끝나면 `unset` 한다:
 
   ```bash
-  curl -X DELETE "https://<project-ref>.supabase.co/storage/v1/object/community-notices" -H "Authorization: Bearer $KEY" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"prefixes":["<공지 id>.jpg"]}'
+  curl -X DELETE "<Supabase 주소>/storage/v1/object/community-notices" -H "Authorization: Bearer $KEY" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"prefixes":["<공지 id>.jpg"]}'
   ```
 
   응답에 지운 객체 목록이 온다. 지운 뒤 `storage.objects` 를 SELECT 로 세어 0 인지 본다(SQL `delete from storage.objects` 는 보호 트리거에 막힌다).
