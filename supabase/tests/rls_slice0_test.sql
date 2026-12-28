@@ -184,6 +184,9 @@ select results_eq(
       ('home_banners', 'service_role', 'INSERT'),
       ('home_banners', 'service_role', 'SELECT'),
       ('home_banners', 'service_role', 'UPDATE'),
+      -- 홈 매칭 누적 칸(2026-12-28): 읽기(home_stats) · 늘리기(matches 트리거)만. 줄은 마이그레이션이 한 번 만든다.
+      ('home_counters', 'service_role', 'SELECT'),
+      ('home_counters', 'service_role', 'UPDATE'),
       ('inquiries', 'service_role', 'DELETE'),
       ('inquiries', 'service_role', 'INSERT'),
       ('inquiries', 'service_role', 'SELECT'),
