@@ -2007,6 +2007,20 @@ gcloud scheduler jobs create http campus-mate-card-reminder \
 
 **운영 반영(2026-12-20, 대장이 직접 확인한 값 — 이 문서 담당이 클라우드를 조회하지 않았다)**: ① DB — 운영에 적용했다(원격 마이그레이션 version `20261220085004`, 원격 이름 `match_candidates_exclude_referral_pair`, 원격 개수 134개, 함수 `match_candidates` 의 시그니처 · 권한은 전후가 같다). ② 서버 — 리비전 `campus-mate-backend-00172-pok`(태그 `r1220`)를 트래픽 0% 로 점검했다(health 200 · `/app/version` 의 최소 버전 1.0.7 · 인증 없는 batch 호출 401 · 환경변수 34개 이름이 직전과 같음 · ERROR 0). 그 뒤 100% 로 옮겼고 5분 관찰에서 ERROR 0 · 5xx 0 이다. **되돌림 대상은 `00170-dop`**(위 되돌림 문단). (종전 서술: 「운영 DB 적용 여부 · 서버 리비전 이름과 100% 시점 — 반영이 진행 중이라 이 문서는 값을 적지 않았다」.)
 
+## 2026-12-28 홈 매칭 수를 줄지 않는 누적값으로 (DB `20261228125733`, PR #868) — **main `ae6f6e84` 에 merge 됨 · 운영 DB 적용 끝 · 서버 배포 없음**
+
+**원인**: `matches` 는 `profiles` 에 `on delete cascade` 라, 탈퇴 30일 뒤 계정 삭제가 매칭 행까지 지워 `home_stats().matches`(행 수)가 줄었다. 사용자 원문 「103부터 1증가 해야할거같은데」 · 「응 운영에 올려줘」.
+
+**바뀐 것**(`supabase/migrations/20261228125733_home_stats_matches_cumulative.sql`, 상세 `docs/ERD.md` §7): 한 줄짜리 표 `home_counters` · `matches` after insert 트리거 `on_match_created_count_home`(시험 학교 사람이 낀 매칭은 +0, 지워도 줄지 않는다) · 함수 `home_matches_baseline()` · `count_home_match()` · `home_stats()` 는 `matches` 칸만 누적값을 읽는다. 반환 모양이 같아 서버 · 앱 · 환경변수 · 시크릿은 바뀌지 않는다. 관리자 통계 `admin_matching_summary().matches_total` 은 지금 있는 행 수 그대로다.
+
+**운영 적용 기록(대장 전달 값 — 이 문서 담당은 운영을 조회하지 않았다)**: `apply_migration` 으로 적용해 운영 마이그레이션 134 → **135개**. 시작값은 적용 순간의 (남아 있는 비시험 매칭) ∪ (`match_made` 알림에만 남은 지워진 매칭) = **103** 이다(알림은 90일 보관이라 최솟값). 적용 직후 누적 칸 103 = 시작값 103 = `home_stats()` 103 을 확인했고 advisors 새 경고는 없다(정책 없는 표 INFO 는 다른 FastAPI 전용 표와 같은 관례).
+
+**함정 — 트리거 안 UPDATE 에도 WHERE 가 있어야 한다**: PostgREST 연결 역할의 `safeupdate` 가 WHERE 없는 UPDATE 를 막는데 pgTAP 은 잡지 못한다(규칙 `docs/SUPABASE.md` §4). 이 트리거는 `where id` 를 달았다.
+
+**되돌림**(마이그레이션 파일 끝 주석 순서, 운영 DB 쓰기라 사용자 승인 뒤): ① `20261212131000` 의 `home_stats` 본문을 `create or replace` 로 되살리고 comment 를 다시 단다 → ② `drop trigger on_match_created_count_home on public.matches` → ③ `drop function public.count_home_match()` · `public.home_matches_baseline()` → ④ `drop table public.home_counters`.
+
+**남은 확인(아직 안 했다)**: 첫 실제 매칭에서 서버 로그에 400 · `21000` 이 없는지, 누적 칸이 104 가 되는지.
+
 ## 5. 현재 배포 상태 (아래 표는 2026-11-14 새벽 기준 — 2026-11-16 개정은 개정 5 바로 아래 네 문단(종전 서술: "첫 네 문단", 그 앞 "첫 세 문단"), 2026-11-17 개정 5 는 개정 6 바로 아래 문단, 2026-11-18 개정 6 은 개정 7 바로 아래 문단, 2026-11-18 개정 7 은 개정 8 바로 아래 문단, 2026-12-01 개정 8 은 개정 9 바로 아래 문단, 2026-12-14 개정 9 는 개정 10 바로 아래 문단, 2026-12-20 개정 10 은 개정 11 바로 아래 문단, 지금 운영은 2026-12-21 개정 11 — 맨 위 문단. 종전 서술: 「지금 운영은 2026-12-20 개정 10 — 맨 위 문단」)
 
 **2026-12-21 개정 11(밤, 대장 전달 값 — 이 문서 담당이 클라우드 · 스토어 콘솔을 조회하지 않았다): 운영 트래픽 100% 는 `campus-mate-backend-00174-zuv`(태그 `m1221`)다. 바로 앞 운영은 `campus-mate-backend-00172-pok`(태그 `r1220`)이고 이것이 되돌림 대상이다(§2 (다)).** 이 리비전은 **env 만 바꾼 배포**다 — `gcloud run services update campus-mate-backend --region asia-northeast3 --update-env-vars MIN_APP_VERSION=1.0.9 --no-traffic --tag m1221`(§2 「env · 시크릿만 바꿀 때」)로 `MIN_APP_VERSION` 을 `1.0.7` 에서 **`1.0.9`** 로 올렸고, 코드는 `00172-pok`(추천 관계 제외 PR #864 포함)와 같다. 사용자 허락은 「최소버전 올려줘」(2026-12-21, 두 스토어 공개 21:54 뒤 약 23시). 트래픽 0% 점검: `/health` 200 · `/app/version` `{"min_version":"1.0.9"}` · 무인증 `POST /batch/cleanup` 401 · 환경변수 34개 이름이 `00172-pok` 과 같음 · 같은 이미지 · ERROR 0. 그 뒤 100% 로 옮겼다. **되돌림**: 트래픽을 `00172-pok`(최소 `1.0.7`)으로 옮긴다. **영향**: 이제 1.0.7 · 1.0.8 앱은 업데이트 안내 화면으로 막힌다(앱이 서버를 못 부르면 막지 않는 것은 그대로, §4-20). 새 env · 시크릿 · 마이그레이션 · Scheduler job 은 없다(Scheduler 는 개정 8 의 5개 그대로, 운영 마이그레이션은 개정 10 의 134개 그대로). 앱 1.0.9 는 같은 날 두 스토어에 공개됐다(안드로이드 vc36 · iOS 빌드 46, 위 「2026-12-12 ~ 14 미니 게임 묶음」 절 「2026-12-21 개정」). **개정 10 의 「운영 100% 는 `00172-pok`」 은 이 개정으로 대체됐다.** 개정 10 이하와 표는 종전 서술이다.
